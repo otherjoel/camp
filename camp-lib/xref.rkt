@@ -5,5 +5,5 @@
 
 (provide/contract
  [defterm (->* () #:rest list? list?)]
- [term (->* () #:rest list? list?)]
+ [term (->* () (#:key (or/c string? #f)) #:rest list? list?)]
  [page-ref (->* (string?) #:rest list? list?)])

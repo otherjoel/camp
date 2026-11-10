@@ -25,8 +25,8 @@
       (define pair (assoc key attrs))
       (and pair (cadr pair)))
 
-    (define/public (render-term content)
-      (define term-text (content->text content))
+    (define/public (render-term content [key #f])
+      (define term-text (or key (content->text content)))
       (define normalized (normalize-term-name term-text))
       (define url (hash-ref term-index normalized #f))
       (cond
@@ -61,7 +61,7 @@
     (define (camp-fallback tag attrs elems)
       (match tag
         ['term
-         (render-term elems)]
+         (render-term elems (get-attr attrs 'key))]
         ['term-definition
          (render-term-definition elems)]
         ['page-ref

@@ -171,6 +171,9 @@ Converts a custom element to a Typst function call. Re-exported from
 
 @itemlist[
   @item{@racket[(term () "REST")] becomes @tt{#term[REST]}}
+  @item{@racket[(term ((key "REST")) "these")] becomes @tt{#term(key: "REST")[these]}, so a Typst
+        @tt{term} function must accept a @tt{key} argument if any source uses
+        @racket[term] with @racket[#:key]}
   @item{@racket[(term-definition ((name "rest")) "REST")] becomes
         @tt{#term_definition(name: "rest")[REST]}}
   @item{Hyphens in tag names are converted to underscores}]}

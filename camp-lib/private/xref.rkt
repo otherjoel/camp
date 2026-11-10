@@ -48,8 +48,10 @@
   (cons-to-metas-list 'terms-defined term-text)
   `(term-definition ,@content))
 
-(define (term . content)
-  `(term ,@content))
+(define (term #:key [key #f] . content)
+  (if key
+      `(term ((key ,key)) ,@content)
+      `(term ,@content)))
 
 (define (page-ref slug-or-text . content)
   (define slug (normalize-slug slug-or-text))

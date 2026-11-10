@@ -109,6 +109,13 @@
       (define result (camp-doc->typst doc))
       (check-equal? result "The #term[REST] protocol.\n\n"))
 
+    (test-case "keyed term passes key as a named argument"
+      (define doc (document (hasheq)
+                            '((paragraph "Use " (term ((key "REST APIs")) "these") "."))
+                            '()))
+      (define result (camp-doc->typst doc))
+      (check-equal? result "Use #term(key: \"REST APIs\")[these].\n\n"))
+
     (test-case "term-definition with name attribute"
       (define doc (document (hasheq)
                             '((paragraph (term-definition ((name "rest")) "REST") " means..."))

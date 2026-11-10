@@ -33,11 +33,14 @@ The anchor key/id is derived from a normalization of the @racket[_content]:
 
 }
 
-@defproc[(term [content any/c] ...) list?]{
+@defproc[(term [#:key key (or/c string? #f) #f] [content any/c] ...) list?]{
 
 Produces an element for @racket[content] and hyperlinks it to the @racket[defterm]
-definition site of the term. The lookup key is derived from @racket[_content] using the same
-normalization process used by @racket[defterm].}
+definition site of the term. The lookup key is derived from @racket[_key], or from
+@racket[_content] if @racket[_key] is @racket[#f], using the same normalization process used by
+@racket[defterm]. Supply @racket[_key] when the displayed text differs from the term:
+@code[#:lang "punct"]|{•term[#:key "library"]{these}}| links the word ``these'' to the definition
+of ``library.''}
 
 @section[#:tag "ref-xref-page-refs"]{Page References}
 

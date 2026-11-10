@@ -144,7 +144,29 @@
       (define result (with-test-indexes term-index page-index
                        (camp-doc->html-xexpr doc)))
       (check-equal? result
-                    '((a ((href "/glossary/#term-api") (class "term-ref")) "APIs")))))
+                    '((a ((href "/glossary/#term-api") (class "term-ref")) "APIs"))))
+
+    (test-case "term #:key adds a key attribute; plain term does not"
+      (check-equal? (term #:key "REST APIs" "these") '(term ((key "REST APIs")) "these"))
+      (check-equal? (term "REST") '(term "REST"))
+      (check-equal? ((dynamic-require 'camp/xref 'term) #:key "REST" "these")
+                    '(term ((key "REST")) "these")))
+
+    (test-case "looks up a term by its normalized key instead of its content"
+      (define term-index (hash "rest-api" "/glossary/#term-rest-api"))
+      (define page-index (hash))
+      (define doc (document (hasheq) '((term ((key "REST APIs")) "these")) '()))
+      (define result (with-test-indexes term-index page-index
+                       (camp-doc->html-xexpr doc)))
+      (check-equal? result
+                    '((a ((href "/glossary/#term-rest-api") (class "term-ref")) "these"))))
+
+    (test-case "unresolved keyed term shows the key in the error marker"
+      (define doc (document (hasheq) '((term ((key "missing")) "these")) '()))
+      (define result (with-test-indexes (hash) (hash)
+                       (camp-doc->html-xexpr doc)))
+      (check-equal? result
+                    '((span ((class "unresolved-ref")) "??missing??")))))
 
    (test-suite
     "render-term-definition"
