@@ -6,7 +6,8 @@
                      camp
                      camp/build
                      gregor
-                     punct/doc))
+                     punct/doc
+                     racket/match))
 
 @title[#:style 'quiet #:tag "ref-rendering"]{Rendering and Context}
 
@@ -70,12 +71,41 @@ attributes, and rendered child elements. Return an x-expression to override rend
 
 @section[#:tag "ref-collection-retrieval"]{Collection Retrieval}
 
-@defstruct[page-link ([url string?]
-                      [title string?]
-                      [metas hash?])
-                     #:transparent]{
-A lightweight reference to a page, used for navigation and collection retrieval. Contains the
-page's URL, title, and full metadata hash.}
+@defproc[(page-link [url string?] [title string?] [metas hash?]) page-link?]{
+Returns a lightweight reference to a page, used for navigation and collection retrieval. Contains
+the page's URL, title, and full metadata hash.
+
+The page's @tt{date} and @tt{updated} metas are parsed once, here, in the site timezone (see
+@secref["ref-site-dates"]). The @racket[metas] hash keeps them as written.
+
+Raises @racket[exn:fail:contract] if either value cannot be parsed, or if @tt{updated} is earlier
+than @tt{date}.
+
+As a @racket[match] pattern, @racket[page-link] takes either the three fields above or all five,
+adding the @racket[page-link-date] and @racket[page-link-updated] values:
+
+@codeblock|{
+(match pl
+  [(page-link url title _ #f _) `(a ((href ,url)) ,title)]
+  [(page-link url title _ date _) `(a ((href ,url)) ,title " " ,(~t date "yyyy"))])
+}|}
+
+@defproc[(page-link? [v any/c]) boolean?]{
+Returns @racket[#t] if @racket[_v] is a page link.}
+
+@deftogether[(@defproc[(page-link-url [pl page-link?]) string?]
+              @defproc[(page-link-title [pl page-link?]) string?]
+              @defproc[(page-link-metas [pl page-link?]) hash?])]{
+Return the values given to @racket[page-link].}
+
+@defproc[(page-link-date [pl page-link?]) (or/c moment? #f)]{
+Returns the page's @tt{date} meta as a @racket[moment], or @racket[#f] if the page has no
+@tt{date}.}
+
+@defproc[(page-link-updated [pl page-link?]) (or/c moment? #f)]{
+Returns the page's @tt{updated} meta as a @racket[moment]. If the page has a @tt{date} but no
+@tt{updated}, returns the same value as @racket[page-link-date]. If the page has no @tt{date},
+returns @racket[#f].}
 
 @defproc[(page-link-doc [pl page-link?]) document?]{
 Retrieves the full Punct document for a @racket[page-link]. This allows paginated pages to display
@@ -180,7 +210,9 @@ AND logic---pages must pass all specified filters to be included.
   @item{@racket[#:date-from] and @racket[#:date-to]: Inclusive date bounds, compared by calendar
         date only. Pages without a date are excluded when date filtering is active, and an
         unparseable date raises an exception (see @secref["ref-site-dates"]).}
-  @item{@racket[#:date-key]: The metadata key to use for date comparison (default: @racket['date]).}
+  @item{@racket[#:date-key]: The metadata key to use for date comparison (default: @racket['date]).
+        With @racket['updated], a page that has no @tt{updated} value is compared by its @tt{date},
+        as for @racket[page-link-updated].}
   @item{@racket[#:taxonomies]: A hash where keys are taxonomy names (strings or symbols) and values
         are either a single string (exact match) or a list of strings (match any).}]
 

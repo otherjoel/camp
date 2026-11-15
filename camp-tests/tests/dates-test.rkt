@@ -3,6 +3,7 @@
 ;; Tests for date meta parsing and the site timezone setting
 
 (require rackunit
+         racket/match
          racket/file
          racket/list
          gregor
@@ -71,6 +72,55 @@
      (check-equal? (->date m) (date 2024 3 6)))))
 
 ;; ---------------------------------------------------------------------------
+;; page-link date and updated fields
+
+(test-case "page-link: date and updated are parsed from metas"
+  (in-chicago
+   (define pl (page-link "/p/" "P" (hasheq 'date "2024-03-05" 'updated "2024-03-07T09:00")))
+   (check-equal? (page-link-date pl) (moment 2024 3 5 #:tz "America/Chicago"))
+   (check-equal? (page-link-updated pl) (moment 2024 3 7 9 #:tz "America/Chicago"))
+   (check-equal? (hash-ref (page-link-metas pl) 'date) "2024-03-05"
+                 "metas keep the value as written")))
+
+(test-case "page-link: updated defaults to date"
+  (in-chicago
+   (define pl (page-link "/p/" "P" (hasheq 'date "2024-03-05")))
+   (check-equal? (page-link-updated pl) (page-link-date pl))))
+
+(test-case "page-link: no date means both fields are #f"
+  (define pl (page-link "/p/" "P" (hasheq 'title "P")))
+  (check-false (page-link-date pl))
+  (check-false (page-link-updated pl)))
+
+(test-case "page-link: updated is #f without a date"
+  (check-false (page-link-updated (page-link "/p/" "P" (hasheq 'updated "2024-03-05")))))
+
+(test-case "page-link: an updated earlier than the date raises, naming the page"
+  (check-exn #rx"/early/"
+             (λ () (page-link "/early/" "Early" (hasheq 'date "2024-03-05" 'updated "2024-03-04")))))
+
+(test-case "page-link: an unparseable date raises"
+  (check-exn exn:fail:contract?
+             (λ () (page-link "/p/" "P" (hasheq 'date "soon")))))
+
+(test-case "page-link: dates use the site timezone"
+  (in-tokyo-site
+   (check-equal? (->timezone (page-link-date (page-link "/p/" "P" (hasheq 'date "2024-03-05"))))
+                 "Asia/Tokyo")))
+
+(test-case "page-link: works as a match pattern with 3 or 5 fields"
+  (in-chicago
+   (define pl (page-link "/p/" "P" (hasheq 'date "2024-03-05")))
+   (check-equal? (match pl [(page-link url title _) (list url title)]) '("/p/" "P"))
+   (check-equal? (match pl [(page-link _ _ _ d u) (list d u)])
+                 (list (page-link-date pl) (page-link-updated pl)))
+   (check-false (match "not a page-link" [(page-link _ _ _) #t] [_ #f]))))
+
+(test-case "page-link: usable as a first-class procedure"
+  (check-pred page-link? (apply page-link (list "/p/" "P" (hasheq))))
+  (check-equal? (object-name page-link) 'page-link))
+
+;; ---------------------------------------------------------------------------
 ;; filter-pages
 
 (define (dated-link date-val)
@@ -87,6 +137,21 @@
 (test-case "filter-pages: raises on an unparseable date"
   (check-exn exn:fail:contract?
              (λ () (filter-pages (list (dated-link "soon")) #:date-from (date 2024 1 1)))))
+
+(test-case "filter-pages: with #:date-key 'updated, a page with no updated value uses its date"
+  (in-chicago
+   (define plain (dated-link "2024-03-05"))
+   (define revised (page-link "/r/" "R" (hasheq 'date "2024-03-05" 'updated "2024-04-01")))
+   (check-equal? (filter-pages (list plain revised) #:date-key 'updated #:date-to (date 2024 3 31))
+                 (list plain))))
+
+(test-case "filter-pages: any other #:date-key is parsed from the metas"
+  (in-chicago
+   (define pl (page-link "/p/" "P" (hasheq 'reviewed "2024-03-05")))
+   (check-equal? (filter-pages (list pl) #:date-key 'reviewed #:date-from (date 2024 3 1))
+                 (list pl))
+   (check-equal? (filter-pages (list pl) #:date-key 'retired #:date-from (date 2024 3 1))
+                 '())))
 
 ;; ---------------------------------------------------------------------------
 ;; timezone site setting
@@ -130,6 +195,17 @@
 (test-case "timezone setting: rejects unknown zones"
   (check-exn exn:fail?
              (λ () (call-with-temp-site "timezone = \"Mars/Olympus_Mons\"" void))))
+
+(test-case "timezone setting: collected page-links have dates in the site timezone"
+  (in-chicago
+   (call-with-temp-site
+    "timezone = \"Asia/Tokyo\""
+    (λ (s)
+      (define info (collect s))
+      (for ([pl (in-list (cons (hash-ref (site-info-page-index info) "late")
+                               (hash-ref (site-info-page-links-by-collection info) "blog")))])
+        (check-equal? (->timezone (page-link-date pl)) "Asia/Tokyo")
+        (check-equal? (->date (page-link-date pl)) (date 2024 3 6)))))))
 
 (test-case "timezone setting: output paths use the date in the site timezone"
   (define (output-path-of s)

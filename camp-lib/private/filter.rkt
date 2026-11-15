@@ -41,15 +41,19 @@
 (define (passes-date-filter? pl date-from date-to date-key)
   (cond
     [(and (not date-from) (not date-to)) #t]
-    [else
-     (define metas (page-link-metas pl))
-     (define raw-date (hash-ref metas date-key #f))
-     (cond
-       [(not raw-date) #f]  ; no date means excluded from date-filtered results
-       [else
-        (define page-date (->date (meta->moment raw-date)))
-        (and (or (not date-from) (date>=? page-date (->date date-from)))
-             (or (not date-to) (date<=? page-date (->date date-to))))])]))
+    [(page-link-moment pl date-key)
+     => (λ (m)
+          (define page-date (->date m))
+          (and (or (not date-from) (date>=? page-date (->date date-from)))
+               (or (not date-to) (date<=? page-date (->date date-to)))))]
+    [else #f]))  ; no date means excluded from date-filtered results
+
+(define (page-link-moment pl key)
+  (case key
+    [(date) (page-link-date pl)]
+    [(updated) (page-link-updated pl)]
+    [else (cond [(hash-ref (page-link-metas pl) key #f) => meta->moment]
+                [else #f])]))
 
 ;; ---------------------------------------------------------------------------
 ;; Taxonomy Filtering

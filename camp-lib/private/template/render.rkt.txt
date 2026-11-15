@@ -43,7 +43,7 @@
                    `(li
                      (a ((href ,(page-link-url p)))
                         ,(page-link-title p))
-                     ,(let ([date (hash-ref (page-link-metas p) 'date #f)])
+                     ,(let ([date (page-link-date p)])
                         (if date (date->time date) ""))))))))
         '()))
 

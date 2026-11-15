@@ -22,7 +22,13 @@
  (hash-view-out book-part)
  (hash-view-out part)
  (hash-view-out chapter)
- (struct-out page-link)
+ page-link
+ page-link?
+ page-link-url
+ page-link-title
+ page-link-metas
+ page-link-date
+ page-link-updated
  (struct-out document)
  ;; Pagination
  (struct-out pagination)

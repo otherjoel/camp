@@ -1,13 +1,23 @@
 #lang racket/base
 
-(require hash-view)
+(require (for-syntax racket/base)
+         gregor
+         hash-view
+         racket/match
+         "dates.rkt")
 
 (provide
  (hash-view-out site)
  (hash-view-out collection)
  (hash-view-out feed-config)
  (struct-out page)
- (struct-out page-link)
+ page-link
+ page-link?
+ page-link-url
+ page-link-title
+ page-link-metas
+ page-link-date
+ page-link-updated
  (struct-out site-info)
  (hash-view-out context)
  ;; Pagination
@@ -56,7 +66,39 @@
 ;; Structs
 
 (struct page (source-path output-path doc slug collection-name) #:transparent)
-(struct page-link (url title metas) #:transparent)
+(struct page-link (url title metas date updated)
+  #:name page-link-info
+  #:constructor-name raw-page-link
+  #:transparent)
+
+;; As an expression, page-link is make-page-link; as a match pattern it takes
+;; either the constructor's 3 fields or all 5.
+(define-match-expander page-link
+  (λ (stx)
+    (syntax-case stx ()
+      [(_ url title metas) #'(page-link-info url title metas _ _)]
+      [(_ url title metas date updated) #'(page-link-info url title metas date updated)]))
+  (λ (stx)
+    (syntax-case stx ()
+      [(_ arg ...) #'(make-page-link arg ...)]
+      [_ #'make-page-link])))
+
+;; date and updated are derived from metas so they can never disagree with them
+(define make-page-link
+  (procedure-rename
+   (λ (url title metas)
+     (define published (cond [(hash-ref metas 'date #f) => meta->moment] [else #f]))
+     (define raw-updated (hash-ref metas 'updated #f))
+     (define updated (if (and published raw-updated) (meta->moment raw-updated) published))
+     (when (and published (moment<? updated published))
+       (raise-arguments-error 'page-link
+                              "updated is earlier than date"
+                              "page" url
+                              "date" (hash-ref metas 'date)
+                              "updated" raw-updated))
+     (raw-page-link url title metas published updated))
+   'page-link))
+
 (struct site-info (pages term-index page-index taxonomy-index
                    pages-by-collection       ; collection-name → (listof page?)
                    page-links-by-collection  ; collection-name → (listof page-link?)

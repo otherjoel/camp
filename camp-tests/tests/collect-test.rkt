@@ -131,6 +131,22 @@
   (define metas (page-link-metas first-post-link))
   (check-equal? (hash-ref metas 'slug) "first-post"))
 
+(test-case "collect: page-links carry parsed dates"
+  (define site (load-test-site))
+  (define info (collect site))
+  (define page-index (site-info-page-index info))
+  (check-equal? (->date (page-link-date (hash-ref page-index "first-post")))
+                (date 2024 1 20))
+  (check-false (page-link-date (hash-ref page-index "home"))))
+
+(test-case "collect: every index holds the same page-link for a page"
+  (define site (load-test-site))
+  (define info (collect site))
+  (define pl (hash-ref (site-info-page-index info) "first-post"))
+  (define tags-index (hash-ref (hash-ref (site-info-taxonomy-index info) "blog") "tags"))
+  (check-not-false (memq pl (hash-ref (site-info-page-links-by-collection info) "blog")))
+  (check-not-false (memq pl (hash-ref tags-index "alpha"))))
+
 ;; ---------------------------------------------------------------------------
 ;; Term index tests
 

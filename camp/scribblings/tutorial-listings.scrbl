@@ -193,7 +193,7 @@ archive that groups posts by the year in their date metadata:
 (define posts (get-collection "blog"))
 
 (define (post-year p)
-  (define date (hash-ref (page-link-metas p) 'date #f))
+  (define date (page-link-date p))
   (if date (~d "yyyy" date) "Undated"))
 
 (define by-year (group-by post-year posts))

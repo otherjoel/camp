@@ -10,7 +10,6 @@
          racket/file
          gregor
          splitflap
-         "dates.rkt"
          "structs.rkt"
          "main.rkt"
          "log.rkt")
@@ -45,10 +44,8 @@
 
 (define (filter-feed-pages page-links)
   (filter (lambda (pl)
-            (define metas (page-link-metas pl))
-            (define has-date? (hash-ref metas 'date #f))
-            (define is-draft? (hash-ref metas 'draft? #f))
-            (and has-date? (not is-draft?)))
+            (and (page-link-date pl)
+                 (not (hash-ref (page-link-metas pl) 'draft? #f))))
           page-links))
 
 ;; ---------------------------------------------------------------------------
@@ -59,8 +56,6 @@
   (define slug (hash-ref metas 'slug))
   (define title (page-link-title pl))
   (define relative-url (page-link-url pl))
-  (define published (meta->moment (hash-ref metas 'date)))
-  (define updated (page-link-updated metas published))
 
   (define relative-for-join
     (if (string-prefix? relative-url "/")
@@ -74,20 +69,9 @@
              absolute-url
              title
              author
-             published
-             updated
+             (page-link-date pl)
+             (page-link-updated pl)
              content))
-
-(define (page-link-updated metas published)
-  (define raw (hash-ref metas 'updated #f))
-  (define updated (if raw (meta->moment raw) published))
-  (unless (moment>=? updated published)
-    (raise-arguments-error 'page-link->feed-item
-                           "updated is earlier than date"
-                           "page" (hash-ref metas 'slug)
-                           "updated" raw
-                           "date" (hash-ref metas 'date)))
-  updated)
 
 (define (get-feed-content slug render-fn contexts-by-slug)
   (define info (current-site-info))

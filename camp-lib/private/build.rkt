@@ -38,46 +38,54 @@
 ;; Collect Pass
 
 (define (collect site)
-  (define root-dir (site-root site))
-  (define source-ext (site-sources site))
-  (define collections (site-collections site))
+  (parameterize ([current-site-timezone (site-timezone site)])
+    (define root-dir (site-root site))
+    (define source-ext (site-sources site))
+    (define collections (site-collections site))
 
-  (define all-pages
-    (parameterize ([current-site-timezone (site-timezone site)])
+    (define all-pages
       (for/fold ([pages '()])
                 ([coll (in-list collections)])
-        (append pages (collect-collection root-dir source-ext coll)))))
+        (append pages (collect-collection root-dir source-ext coll))))
 
-  (define page-index (build-page-index all-pages))
-  (define term-index (build-term-index all-pages))
-  (define taxonomy-index (build-taxonomy-index all-pages collections))
+    ;; One page-link per page, shared by every index
+    (define page-links
+      (for/hasheq ([p (in-list all-pages)])
+        (values p (page->page-link p))))
 
-  (define pages-by-collection
-    (let ([grouped (for/fold ([h (hash)])
-                             ([p (in-list all-pages)])
-                     (hash-update h (page-collection-name p)
-                                  (λ (lst) (cons p lst)) '()))])
-      ;; Reverse to maintain sort order (pages were consed in reverse)
-      (for/hash ([(k v) (in-hash grouped)])
-        (values k (reverse v)))))
+    (define page-index
+      (for/hash ([p (in-list all-pages)])
+        (values (normalize-slug (page-slug p)) (hash-ref page-links p))))
+    (define term-index (build-term-index all-pages))
 
-  (define page-links-by-collection
-    (for/hash ([(coll-name pages) (in-hash pages-by-collection)])
-      (values coll-name (map page->page-link pages))))
+    (define pages-by-collection
+      (let ([grouped (for/fold ([h (hash)])
+                               ([p (in-list all-pages)])
+                       (hash-update h (page-collection-name p)
+                                    (λ (lst) (cons p lst)) '()))])
+        ;; Reverse to maintain sort order (pages were consed in reverse)
+        (for/hash ([(k v) (in-hash grouped)])
+          (values k (reverse v)))))
 
-  (define page-by-slug
-    (for/fold ([h (hash)])
-              ([p (in-list all-pages)])
-      (define slug (normalize-slug (page-slug p)))
-      (when (hash-has-key? h slug)
-        (log-camp-warning "duplicate slug \"~a\": ~a supersedes ~a"
-                          slug
-                          (page-source-path p)
-                          (page-source-path (hash-ref h slug))))
-      (hash-set h slug p)))
+    (define page-links-by-collection
+      (for/hash ([(coll-name pages) (in-hash pages-by-collection)])
+        (values coll-name (map (λ (p) (hash-ref page-links p)) pages))))
 
-  (site-info all-pages term-index page-index taxonomy-index
-             pages-by-collection page-links-by-collection page-by-slug))
+    (define taxonomy-index (build-taxonomy-index page-links-by-collection collections))
+
+    (define page-by-slug
+      (for/fold ([h (hash)])
+                ([p (in-list all-pages)])
+        (define slug (normalize-slug (page-slug p)))
+        (when (hash-has-key? h slug)
+          (log-camp-warning "duplicate slug \"~a\": ~a supersedes ~a"
+                            slug
+                            (page-source-path p)
+                            (page-source-path (hash-ref h slug))))
+        (hash-set h slug p)))
+
+    (site-info all-pages term-index page-index taxonomy-index
+               pages-by-collection page-links-by-collection page-by-slug)))
 
 (define (collect/call-with-page site slug proc)
   (define info (collect site))
@@ -174,19 +182,6 @@
   (and raw-date (meta->moment raw-date)))
 
 ;; ---------------------------------------------------------------------------
-;; Page Index
-
-(define (build-page-index pages)
-  (for/hash ([p (in-list pages)])
-    (define slug (page-slug p))
-    (define normalized-slug (normalize-slug slug))
-    (define doc (page-doc p))
-    (define title (or (meta-ref doc 'title) slug))
-    (define url (output-path->url (page-output-path p)))
-    (define metas (hash-set (document-metas doc) 'slug slug))
-    (values normalized-slug (page-link url title metas))))
-
-;; ---------------------------------------------------------------------------
 ;; Term Index
 
 (define (build-term-index pages)
@@ -210,17 +205,7 @@
 ;; ---------------------------------------------------------------------------
 ;; Taxonomy Index
 
-(define (build-taxonomy-index pages collections)
-  (define pages-by-collection
-    (for/fold ([grouped (hash)])
-              ([p (in-list pages)])
-      (define coll-name (page-collection-name p))
-      (hash-update grouped coll-name (λ (lst) (cons p lst)) '())))
-
-  (define ordered-pages-by-collection
-    (for/hash ([(coll-name pgs) (in-hash pages-by-collection)])
-      (values coll-name (reverse pgs))))
-
+(define (build-taxonomy-index page-links-by-collection collections)
   (for/fold ([index (hash)])
             ([coll (in-list collections)])
     (define coll-name (collection-name coll))
@@ -228,23 +213,18 @@
     (cond
       [(null? taxonomies) index]
       [else
-       (define coll-pages (hash-ref ordered-pages-by-collection coll-name '()))
-       (define coll-tax-index
-         (build-collection-taxonomy-index coll-pages taxonomies))
-       (hash-set index coll-name coll-tax-index)])))
+       (define coll-links (hash-ref page-links-by-collection coll-name '()))
+       (hash-set index coll-name (build-collection-taxonomy-index coll-links taxonomies))])))
 
-(define (build-collection-taxonomy-index pages taxonomies)
+(define (build-collection-taxonomy-index page-links taxonomies)
   (for/hash ([tax-key (in-list taxonomies)])
-    (values tax-key (build-single-taxonomy-index pages tax-key))))
+    (values tax-key (build-single-taxonomy-index page-links tax-key))))
 
-(define (build-single-taxonomy-index pages tax-key)
+(define (build-single-taxonomy-index page-links tax-key)
   (define tax-sym (string->symbol tax-key))
   (for/fold ([index (hash)])
-            ([p (in-list pages)])
-    (define doc (page-doc p))
-    (define raw-val (meta-ref doc tax-sym))
-    (define terms (normalize-taxonomy-value raw-val))
-    (define pl (page->page-link p))
+            ([pl (in-list page-links)])
+    (define terms (normalize-taxonomy-value (hash-ref (page-link-metas pl) tax-sym #f)))
     (for/fold ([idx index])
               ([term (in-list terms)])
       (hash-update idx term (λ (lst) (append lst (list pl))) '()))))
