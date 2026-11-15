@@ -223,6 +223,8 @@ is called only for dated, non-draft pages. For example, this function leaves out
   (date>=? (->date (page-link-date pl)) (date 2026 1 1)))
 }|
 
+@history[#:changed "1.1" @elem{Added @racket[_include-with].}]
+
 The page's @tt{date} is the entry's publication time. A page can also have an @tt{updated} value, in
 any format accepted for @tt{date} (see @secref["ref-site-dates"]); it becomes the entry's update time,
 which is otherwise the same as its @tt{date} (see @racket[page-link-updated]). An @tt{updated} value
@@ -390,7 +392,9 @@ Required fields are @racket[name], @racket[source], and @racket[output-paths].}
 
 A @tech{hash-view} representing a @tech{feed} configuration. Feed configurations are most commonly
 defined as part of a @hash-lang[] @racketmodname[camp/site] configuration module. All fields except
-@racket[include-with] are required.}
+@racket[include-with] are required.
+
+@history[#:changed "1.1" @elem{Added the @racket[include-with] field.}]}
 
 @defproc[(load-site [mod-path (or/c path-string? module-path?
                                      (and/c hash? (λ (h) (hash-has-key? h 'path))))]) site?]{

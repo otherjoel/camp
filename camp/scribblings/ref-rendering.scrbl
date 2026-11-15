@@ -88,7 +88,11 @@ adding the @racket[page-link-date] and @racket[page-link-updated] values:
 (match pl
   [(page-link url title _ #f _) `(a ((href ,url)) ,title)]
   [(page-link url title _ date _) `(a ((href ,url)) ,title " " ,(~t date "yyyy"))])
-}|}
+}|
+
+@history[#:changed "1.1" @elem{Parses and checks the @tt{date} and @tt{updated} metas, and accepts
+five fields as a @racket[match] pattern. No longer the name of a structure type: forms such as
+@racket[struct-copy] and @racket[struct-out] do not accept it.}]}
 
 @defproc[(page-link? [v any/c]) boolean?]{
 Returns @racket[#t] if @racket[_v] is a page link.}
@@ -100,12 +104,16 @@ Return the values given to @racket[page-link].}
 
 @defproc[(page-link-date [pl page-link?]) (or/c moment? #f)]{
 Returns the page's @tt{date} meta as a @racket[moment], or @racket[#f] if the page has no
-@tt{date}.}
+@tt{date}.
+
+@history[#:added "1.1"]}
 
 @defproc[(page-link-updated [pl page-link?]) (or/c moment? #f)]{
 Returns the page's @tt{updated} meta as a @racket[moment]. If the page has a @tt{date} but no
 @tt{updated}, returns the same value as @racket[page-link-date]. If the page has no @tt{date},
-returns @racket[#f].}
+returns @racket[#f].
+
+@history[#:added "1.1"]}
 
 @defproc[(page-link-doc [pl page-link?]) document?]{
 Retrieves the full Punct document for a @racket[page-link]. This allows paginated pages to display
@@ -233,7 +241,11 @@ This function is useful for building custom page sets or for book parts that fil
 }|
 
 Taxonomy values in page metadata can be comma-separated strings or lists; both formats are
-normalized before matching.}
+normalized before matching.
+
+@history[#:changed "1.1" @elem{With @racket[#:date-key] @racket['updated], a page that has no
+@tt{updated} value is compared by its @tt{date}, and a page that has no @tt{date} is excluded.
+Before, only the @tt{updated} value counted.}]}
 
 @section[#:tag "ref-static-urls"]{Static File URLs}
 
@@ -275,7 +287,9 @@ context (see @racket[current-output-dir]).
 
 To recognize copies with an older fingerprint, the build treats any file in the output folder named
 like @filepath{@italic{name}-@italic{8 hex digits}.@italic{ext}} as belonging to the static file
-@filepath{@italic{name}.@italic{ext}}, when the static folder has one at the same relative path.}
+@filepath{@italic{name}.@italic{ext}}, when the static folder has one at the same relative path.
+
+@history[#:added "1.1"]}
 
 @section[#:tag "ref-output-files"]{Additional Output Files}
 
@@ -303,7 +317,10 @@ copied into place when missing:
   (unless (file-exists? published)
     (make-parent-directory* published)
     (copy-file cached published)))
-}|}
+}|
+
+@history[#:changed "1.1" @elem{A build also deletes files that look like an outdated copy of a
+static file.}]}
 
 @section[#:tag "ref-date-formatting"]{Date Formatting}
 

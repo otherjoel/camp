@@ -11,7 +11,7 @@
                "tzinfo"
                "web-server-lib"))
 (define pkg-desc "Implementation part of Camp")
-(define version "1.0")
+(define version "1.1")
 (define pkg-authors '("Joel Dueck"))
 (define license 'LicenseRef-CreatorCxn-1.0)
 (define build-deps '())

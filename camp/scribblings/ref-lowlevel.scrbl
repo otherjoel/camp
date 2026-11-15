@@ -30,7 +30,11 @@ term names to URL fragments, and taxonomy indexes for each collection.
 Source documents are loaded in a way that picks up changes between calls within the same
 process: if a source file (or a module it depends on) has been modified since a previous
 @racket[collect], the new version is used. This is what makes rebuilds in the GUI app and
-@tt{raco camp serve} reflect edits without restarting.}
+@tt{raco camp serve} reflect edits without restarting.
+
+@history[#:changed "1.1" @elem{Parses the @tt{date} and @tt{updated} metas of every page (see
+@racket[page-link]). A value that cannot be parsed, or an @tt{updated} earlier than the @tt{date},
+raises an exception here, for pages in and out of feeds.}]}
 
 @defproc[(collect/call-with-page [site site?]
                                  [slug string?]
@@ -58,7 +62,11 @@ copies the static files.
 Returns a table of the static files that were fingerprinted by @racket[static-url] during the
 build. Keys and values are paths relative to the static and output folders respectively, with
 @racket["/"] as the separator: for example, @racket["css/style.css"] maps to
-@racket["css/style-a4a3b627.css"].}
+@racket["css/style-a4a3b627.css"].
+
+@history[#:changed "1.1" @elem{Copies static files after rendering, not before, and returns the
+table of fingerprinted files instead of @|void-const|. A static file now replaces a page that has
+the same output path; before, the page replaced the static file.}]}
 
 @defstruct[site-info ([pages (listof page?)]
                       [term-index hash?]

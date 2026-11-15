@@ -2,7 +2,7 @@
 (define collection "camp")
 (define deps '("base"
                "camp-app"
-               "camp-lib"
+               ["camp-lib" #:version "1.1"]
                "gregor-lib"
                "rackunit-lib"))
 (define build-deps '("punct-lib"
@@ -10,7 +10,7 @@
                      "toml-config-lib"
                      ))
 (define pkg-desc "Tests for Camp")
-(define version "1.0")
+(define version "1.1")
 (define pkg-authors '("Joel Dueck"))
 (define license 'LicenseRef-CreatorCxn-1.0)
 
