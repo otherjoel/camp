@@ -73,8 +73,7 @@
 ;; source module first loaded any other way can never be reloaded in that
 ;; process, so all doc loading must go through this function.
 (define (load-doc p)
-  (rerequire! p)
-  (dynamic-require p 'doc))
+  (dynamic-rerequire p 'doc))
 
 ;; ---------------------------------------------------------------------------
 ;; Source Iteration

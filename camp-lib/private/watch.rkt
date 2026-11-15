@@ -10,6 +10,7 @@
          "collections.rkt")
 
 (provide get-watch-paths
+         site-module-specs
          start-watcher!
          path-change-type)
 
@@ -85,20 +86,17 @@
       (find-files file-exists? static-dir)
       '()))
 
-(define (get-render-module-paths site root)
-  (define render-specs
-    (append
-     (filter-map collection-render-with (site-collections site))
-     (map feed-config-render-with (site-feeds site))
-     (if (site-default-render site)
-         (list (site-default-render site))
-         '())))
+;; Every (module-path identifier) spec in the site config
+(define (site-module-specs site)
+  (filter values
+          (append (map collection-render-with (site-collections site))
+                  (map feed-config-render-with (site-feeds site))
+                  (map feed-config-include-with (site-feeds site))
+                  (list (site-default-render site)))))
 
-  (filter-map
-   (λ (spec)
-     (define mod-path (car spec))
-     (resolve-local-module-path mod-path root))
-   render-specs))
+(define (get-render-module-paths site root)
+  (filter-map (λ (spec) (resolve-local-module-path (car spec) root))
+              (site-module-specs site)))
 
 (define (resolve-local-module-path mod-path root)
   (cond

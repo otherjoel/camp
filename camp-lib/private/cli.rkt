@@ -290,17 +290,9 @@
       #t))
 
   (define (rerequire-render-modules!)
-    (for ([coll (in-list (site-collections current-site))])
-      (define spec (collection-render-with coll))
-      (when spec
-        (with-handlers ([exn:fail? void])
-          (rerequire! (car spec)))))
-    (for ([feed (in-list (site-feeds current-site))])
+    (for ([spec (in-list (site-module-specs current-site))])
       (with-handlers ([exn:fail? void])
-        (rerequire! (car (feed-config-render-with feed)))))
-    (when (site-default-render current-site)
-      (with-handlers ([exn:fail? void])
-        (rerequire! (car (site-default-render current-site))))))
+        (rerequire! (car spec)))))
 
   (unless (directory-exists? (get-output-dir))
     (log-camp-info (~a "  " (dim "Output folder not found, building...")))

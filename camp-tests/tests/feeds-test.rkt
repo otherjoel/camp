@@ -7,12 +7,14 @@
          racket/match
          racket/list
          racket/path
+         racket/file
          gregor
          splitflap
          camp
          camp/build
          camp/private/feeds
-         camp/private/structs)
+         camp/private/structs
+         (only-in camp/private/watch site-module-specs))
 
 ;; ---------------------------------------------------------------------------
 ;; Test fixture paths
@@ -101,6 +103,21 @@
                       (and date-val (not (eq? date-val #f))))
                     filtered)
             "All filtered pages should have dates")
+
+(define seen-by-predicate '())
+
+(check-equal? (map page-link-title
+                   (filter-feed-pages test-pages
+                                      (λ (pl)
+                                        (set! seen-by-predicate
+                                              (cons (page-link-title pl) seen-by-predicate))
+                                        (string>=? (hash-ref (page-link-metas pl) 'date)
+                                                   "2024-02"))))
+              '("Post 2")
+              "An include-with predicate further narrows the default filter")
+
+(check-equal? (sort seen-by-predicate string<?) '("Post 1" "Post 2")
+              "The predicate sees only dated, non-draft pages")
 
 ;; ---------------------------------------------------------------------------
 ;; page-link->feed-item tests
@@ -227,6 +244,68 @@
 (check-false (for/or ([id (in-list (entry-ids multi-xml))])
                (string-contains? id "blog,pages"))
              "No entry ID should use the feed's joined collection names")
+
+;; ---------------------------------------------------------------------------
+;; include-with: a site-supplied predicate on page-links
+
+(check-false (feed-config-include-with (car (site-feeds test-site)))
+             "include-with defaults to #f")
+
+(define filtered-xml
+  (parameterize ([current-site-info test-info])
+    (generate-feed test-site
+                   test-info
+                   (hasheq 'filename "recent.atom"
+                           'collections '("blog")
+                           'render-with '(camp/tests/fixtures/render feed-content)
+                           'include-with '(camp/tests/fixtures/feed-filters since-february?))
+                   test-contexts-by-slug)))
+
+(check-false (string-contains? filtered-xml "First Post")
+             "Pages rejected by include-with are left out of the feed")
+
+(check-true (string-contains? filtered-xml "Second Post")
+            "Pages accepted by include-with stay in the feed")
+
+(check-equal? (length (entry-ids filtered-xml)) (sub1 (length (entry-ids feed-xml)))
+              "include-with removes only the rejected page")
+
+(check-equal? (filter (λ (spec) (eq? (car spec) 'camp/tests/fixtures/feed-filters))
+                      (site-module-specs
+                       (hash-update test-site 'feeds
+                                    (λ (feeds)
+                                      (for/list ([f (in-list feeds)])
+                                        (hash-set f 'include-with
+                                                  '(camp/tests/fixtures/feed-filters
+                                                    since-february?)))))))
+              '((camp/tests/fixtures/feed-filters since-february?))
+              "The predicate module is among the site's module specs")
+
+(check-false (memq #f (site-module-specs test-site))
+             "Absent specs are left out")
+
+(let ([dir (make-temporary-directory)])
+  (define site-rkt (build-path dir "site.rkt"))
+  (display-lines-to-file
+   '("#lang camp/site"
+     "title = \"Include Test\""
+     "url = \"https://test.example.com\""
+     "founded = 2024-01-01"
+     "authors = [\"Test (test@example.com)\"]"
+     "[[collections]]"
+     "name = \"blog\""
+     "source = \"blog/*\""
+     "output-paths = \"*/\""
+     "[[feeds]]"
+     "filename = \"feed.atom\""
+     "collections = [\"blog\"]"
+     "render-with = '(camp/tests/fixtures/render feed-content)'"
+     "include-with = '(camp/tests/fixtures/feed-filters since-february?)'")
+   site-rkt)
+  (check-equal? (feed-config-include-with (car (site-feeds (load-site site-rkt))))
+                '(camp/tests/fixtures/feed-filters since-february?)
+                "include-with parses as a render-spec")
+  (delete-directory/files dir))
 
 ;; ---------------------------------------------------------------------------
 ;; RSS feed extension test

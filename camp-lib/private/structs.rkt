@@ -60,7 +60,8 @@
 (hash-view feed-config
   (filename
    collections
-   render-with))
+   render-with
+   [include-with #:default #f]))
 
 ;; ---------------------------------------------------------------------------
 ;; Structs

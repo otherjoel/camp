@@ -59,7 +59,8 @@
     (array-of table
               [filename feed-filename? required]
               [collections (listof non-empty-string?) required]
-              [render-with render-spec? required])
+              [render-with render-spec? required]
+              [include-with render-spec? (optional #f)])
     optional]))
 
 (require 'reader)

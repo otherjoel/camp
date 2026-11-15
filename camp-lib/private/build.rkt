@@ -520,8 +520,7 @@
   (unless render-spec
     (error 'build! "no render function for collection ~a and no site default"
            (collection-name coll)))
-  (rerequire! (car render-spec))
-  (apply dynamic-require render-spec))
+  (apply dynamic-rerequire render-spec))
 
 ;; ---------------------------------------------------------------------------
 ;; Context Building

@@ -77,6 +77,7 @@ order = "ascending"
 filename = "feed.atom" # Extension .atom or .rss sets format
 collections = ["blog"] # List of collection names
 render-with = "(camp-demo/feeds feed-content)" # same as default-render
+include-with = "(camp-demo/feeds recent?)" # optional page-link predicate
 }|
 
 @section[#:tag "ref-site-required"]{Required Fields}
@@ -193,7 +194,8 @@ Each @tt{[[feeds]]} entry defines an RSS or Atom feed:
          (list (list @bold{Field} @bold{Type} @bold{Description})
                (list @racket[filename] @racket[feed-filename?] "Output filename (.atom or .rss)")
                (list @racket[collections] @racket[(listof string?)] "Collection names to include")
-               (list @racket[render-with] @racket[render-spec?] "Feed content render function"))]
+               (list @racket[render-with] @racket[render-spec?] "Feed content render function")
+               (list @racket[include-with] @racket[render-spec?] "Optional predicate on pages to include"))]
 
 Each feed's @racket[_render-with] value should identify a function with the same signature as page
 render functions:
@@ -211,6 +213,16 @@ The @racket[ctxt] argument is a @racket[context] whch provides access to the pag
 enabling feed content to include links back to the original page on your site.
 
 Every page in the feed's collections becomes an entry, except drafts and pages without a @tt{date}.
+To narrow the feed further, set @racket[_include-with] to identify a function that takes a
+@racket[page-link] and returns non-@racket[#f] for pages that the feed should include. The function
+is called only for dated, non-draft pages. For example, this function leaves out pages dated before
+2026, so that older content added to the site does not fill the feed:
+
+@codeblock|{
+(define (recent? pl)
+  (date>=? (->date (page-link-date pl)) (date 2026 1 1)))
+}|
+
 The page's @tt{date} is the entry's publication time. A page can also have an @tt{updated} value, in
 any format accepted for @tt{date} (see @secref["ref-site-dates"]); it becomes the entry's update time,
 which is otherwise the same as its @tt{date} (see @racket[page-link-updated]). An @tt{updated} value
@@ -373,11 +385,12 @@ Required fields are @racket[name], @racket[source], and @racket[output-paths].}
 
 @defhashview[feed-config ([filename string?]
                            [collections (listof string?)]
-                           [render-with list?])]{
+                           [render-with list?]
+                           [include-with (or/c list? #f) #:default #f])]{
 
 A @tech{hash-view} representing a @tech{feed} configuration. Feed configurations are most commonly
-defined as part of a @hash-lang[] @racketmodname[camp/site] configuration module. All fields are
-required.}
+defined as part of a @hash-lang[] @racketmodname[camp/site] configuration module. All fields except
+@racket[include-with] are required.}
 
 @defproc[(load-site [mod-path (or/c path-string? module-path?
                                      (and/c hash? (λ (h) (hash-has-key? h 'path))))]) site?]{

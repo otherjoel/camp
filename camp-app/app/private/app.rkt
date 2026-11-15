@@ -5,7 +5,7 @@
 (require camp/build
          (only-in camp/private/build sync-static-files static-change-needs-build? output-path->url)
          (only-in camp/private/xref normalize-slug)
-         (only-in camp/private/watch start-watcher! get-watch-paths path-change-type)
+         (only-in camp/private/watch start-watcher! get-watch-paths site-module-specs path-change-type)
          (only-in camp/private/output format-duration with-timing)
          (only-in camp/private/dates current-site-timezone meta->moment)
          net/sendurl
@@ -276,17 +276,9 @@
     [_ #f]))
 
 (define (rerequire-render-modules! site)
-  (for ([coll (in-list (site-collections site))])
-    (define spec (collection-render-with coll))
-    (when spec
-      (with-handlers ([exn:fail? void])
-        (rerequire! (car spec)))))
-  (for ([feed (in-list (site-feeds site))])
+  (for ([spec (in-list (site-module-specs site))])
     (with-handlers ([exn:fail? void])
-      (rerequire! (car (feed-config-render-with feed)))))
-  (when (site-default-render site)
-    (with-handlers ([exn:fail? void])
-      (rerequire! (car (site-default-render site))))))
+      (rerequire! (car spec)))))
 
 ;; ============================================================================
 ;; Components: Site selection

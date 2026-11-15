@@ -42,10 +42,11 @@
 ;; ---------------------------------------------------------------------------
 ;; Page Filtering
 
-(define (filter-feed-pages page-links)
+(define (filter-feed-pages page-links [include? #f])
   (filter (lambda (pl)
             (and (page-link-date pl)
-                 (not (hash-ref (page-link-metas pl) 'draft? #f))))
+                 (not (hash-ref (page-link-metas pl) 'draft? #f))
+                 (or (not include?) (include? pl))))
           page-links))
 
 ;; ---------------------------------------------------------------------------
@@ -96,9 +97,9 @@
 
   (define filename (feed-config-filename feed-cfg))
   (define coll-names (feed-config-collections feed-cfg))
-  (define render-spec (feed-config-render-with feed-cfg))
-  (rerequire! (car render-spec))
-  (define render-fn (apply dynamic-require render-spec))
+  (define render-fn (apply dynamic-rerequire (feed-config-render-with feed-cfg)))
+  (define include-spec (feed-config-include-with feed-cfg))
+  (define include? (and include-spec (apply dynamic-rerequire include-spec)))
 
   (define feed-format
     (cond
@@ -115,7 +116,7 @@
     (append*
      (for/list ([coll-name (in-list coll-names)])
        (define coll-tag-uri (make-feed-tag-uri the-site-url founded (list coll-name)))
-       (for/list ([pl (in-list (filter-feed-pages (get-collection coll-name)))])
+       (for/list ([pl (in-list (filter-feed-pages (get-collection coll-name) include?))])
          (page-link->feed-item pl coll-tag-uri the-site-url author render-fn contexts-by-slug)))))
 
   (define the-feed (feed feed-tag-uri the-site-url the-site-title feed-items))

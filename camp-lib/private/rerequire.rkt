@@ -10,7 +10,8 @@
 
 (provide live-reload?
          site-cache-root!
-         rerequire!)
+         rerequire!
+         dynamic-rerequire)
 
 ;; Bytecode produced by raco setup/make is compiled with constant enforcement,
 ;; so a module first declared in a process from its .zo can never be
@@ -20,7 +21,7 @@
 ;; and declared from there by rerequire!, never by the regular loader. The
 ;; cache persists across sessions, so only changed sources ever recompile.
 ;; All loading of site modules must go through rerequire! (or
-;; load-doc/load-site, which use it). Outside live-reload mode it only
+;; dynamic-rerequire, which uses it). Outside live-reload mode it only
 ;; brings the regular bytecode of site modules up to date, as raco make
 ;; would, and the caller's own dynamic-require loads as usual.
 ;;
@@ -248,3 +249,7 @@
      (compile-live! path)
      (void (refresh! path))]
     [(in-cache? path) (compile-stale! path)]))
+
+(define (dynamic-rerequire mod sym)
+  (rerequire! mod)
+  (dynamic-require mod sym))
