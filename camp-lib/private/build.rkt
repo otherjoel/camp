@@ -21,6 +21,7 @@
          "log.rkt"
          "xref.rkt"
          "main.rkt"
+         "static.rkt"
          "feeds.rkt")
 
 (provide collect
@@ -28,6 +29,7 @@
          build!
          copy-static-files
          sync-static-files
+         static-change-needs-build?
          build-context
          doc-output-path
          output-path->url)  ; re-exported from collections.rkt
@@ -87,16 +89,32 @@
                              (page-collection-name pg)
                              (site-info-taxonomy-index info)
                              (site-root site)))
-  (parameterize ([current-site-info info]
-                 [current-output-dir (site-output-dir site)]
-                 [current-site-timezone (site-timezone site)])
+  (with-build-context site info
     (proc (page-doc pg) ctx)))
 
+(define-syntax-rule (with-build-context site info body ...)
+  (parameterize ([current-site-info info]
+                 [current-output-dir (site-output-dir site)]
+                 [current-fingerprints (site-fingerprints site)]
+                 [current-site-timezone (site-timezone site)])
+    body ...))
+
+(define (site-fingerprints site)
+  (define static-dir (site-static-dir site))
+  (fingerprint-table static-dir (enumerate-static-files static-dir)))
+
 ;; ---------------------------------------------------------------------------
-;; Output Path Helpers
+;; Path Helpers
 
 (define (site-output-dir site)
   (build-path (site-root site) (site-output-folder site)))
+
+(define (site-static-dir site)
+  (build-path (site-root site) (site-static-folder site)))
+
+(define (relative-path-string root path)
+  (string-join (map path-element->string (explode-path (find-relative-path root path)))
+               "/"))
 
 (define (normalize-output-path path-str)
   (define without-leading
@@ -243,28 +261,28 @@
                                        dest (exn-message e)))])
     (file-or-directory-modify-seconds dest mtime)))
 
-(define (copy-static-files source-dir dest-dir)
-  (when (directory-exists? source-dir)
-    (make-directory* dest-dir)
-    (for ([item (in-directory source-dir)])
-      (define relative (find-relative-path source-dir item))
-      (define dest-path (build-path dest-dir relative))
-      (cond
-        [(directory-exists? item)
-         (make-directory* dest-path)]
-        [(file-exists? item)
-         (make-parent-directory* dest-path)
-         (copy-file-preserving-mtime item dest-path)]))))
+;; Static-relative path → output-relative path for each static file. fingerprints gives the
+;; output path of the files that static-url named; the others keep their own.
+(define (static-output-paths source-dir fingerprints)
+  (for/hash ([rel (in-list (enumerate-static-files source-dir))])
+    (values rel (hash-ref fingerprints rel rel))))
 
-;; ---------------------------------------------------------------------------
-;; Static File Sync
+(define (copy-static-files source-dir dest-dir [fingerprints (hash)])
+  (for/list ([(rel out) (in-hash (static-output-paths source-dir fingerprints))])
+    (define dest-path (build-path dest-dir out))
+    (make-parent-directory* dest-path)
+    (copy-file-preserving-mtime (build-path source-dir rel) dest-path)
+    out))
 
 (define (enumerate-static-files source-dir)
   (if (not (directory-exists? source-dir))
       '()
       (for/list ([item (in-directory source-dir)]
                  #:when (file-exists? item))
-        (path->string (find-relative-path source-dir item)))))
+        (relative-path-string source-dir item))))
+
+;; ---------------------------------------------------------------------------
+;; Static File Sync
 
 (define (read-manifest manifest-path)
   (if (and manifest-path
@@ -279,18 +297,16 @@
       (λ (out) (s-exp->fasl paths out))
       #:exists 'replace)))
 
-(define (sync-static-files source-dir dest-dir manifest-path)
+(define (sync-static-files source-dir dest-dir manifest-path [fingerprints (hash)])
   (cond
     [(not (directory-exists? source-dir))
      (log-camp-info "static folder does not exist: ~a" source-dir)
      0]
     [else
-     (define current-files (enumerate-static-files source-dir))
-     (define old-files (read-manifest manifest-path))
-
+     (define current-files (hash-values (static-output-paths source-dir fingerprints)))
      (define current-set (list->set current-files))
      (define files-to-delete
-       (filter (λ (f) (not (set-member? current-set f))) old-files))
+       (filter (λ (f) (not (set-member? current-set f))) (read-manifest manifest-path)))
 
      (for ([rel-path (in-list files-to-delete)])
        (define dest-path (build-path dest-dir rel-path))
@@ -299,21 +315,15 @@
          (log-camp-debug "deleted orphaned static file: ~a" rel-path)))
 
      (cleanup-empty-directories dest-dir files-to-delete)
-
-     (make-directory* dest-dir)
-     (for ([item (in-directory source-dir)])
-       (define relative (find-relative-path source-dir item))
-       (define dest-path (build-path dest-dir relative))
-       (cond
-         [(directory-exists? item)
-          (make-directory* dest-path)]
-         [(file-exists? item)
-          (make-parent-directory* dest-path)
-          (copy-file-preserving-mtime item dest-path)]))
-
+     (copy-static-files source-dir dest-dir fingerprints)
      (write-manifest manifest-path current-files)
-
      (length current-files)]))
+
+;; fingerprints is the result of the last build!, or #f when there was none. A new fingerprint
+;; changes the pages that refer to the file.
+(define (static-change-needs-build? fingerprints static-dir changed-path)
+  (or (not fingerprints)
+      (hash-has-key? fingerprints (relative-path-string static-dir changed-path))))
 
 (define (cleanup-empty-directories base-dir deleted-files)
   (define parent-dirs
@@ -340,19 +350,13 @@
 
 (define (build! site info)
   (define output-dir (site-output-dir site))
-  (parameterize ([current-site-info info]
-                 [current-output-dir output-dir]
-                 [current-site-timezone (site-timezone site)])
+  (define static-dir (site-static-dir site))
+  (with-build-context site info
     (define root-dir (site-root site))
-    (define static-dir (build-path root-dir (site-static-folder site)))
     (define collections (site-collections site))
     (define taxonomy-index (site-info-taxonomy-index info))
     (define pages (site-info-pages info))
     (define page-links-by-coll (site-info-page-links-by-collection info))
-
-    (copy-static-files static-dir output-dir)
-    (when (directory-exists? static-dir)
-      (log-camp-debug "copied static files"))
 
     (define coll-by-name
       (for/hasheq ([c (in-list collections)])
@@ -405,22 +409,31 @@
 
     (generate-feeds! site info contexts-by-slug)
 
-    ;; Remove orphaned HTML files from previous builds. Static files are copied to the top of the
-    ;; output folder, so an output file came from static/ when the same relative path exists there.
-    (define (under-static? p)
-      (and (directory-exists? static-dir)
-           (file-exists? (build-path static-dir (find-relative-path output-dir p)))))
+    ;; Static files go last: only now is it known which of them are fingerprinted
+    (define fingerprints (used-fingerprints (current-fingerprints)))
+    (define static-outputs
+      (list->set (copy-static-files static-dir output-dir fingerprints)))
+    (log-camp-debug "copied ~a static files" (set-count static-outputs))
+    (for ([rel (in-set static-outputs)]
+          #:when (set-member? generated-files (simplify-path (build-path output-dir rel))))
+      (log-camp-warning "static file replaced the page built at the same path: ~a" rel))
+
+    ;; Remove what earlier builds left behind: pages that no longer exist, and copies of static
+    ;; files under a name (plain or fingerprinted) that this build did not use
     (define deleted-rel-paths
       (for/list ([p (in-directory output-dir)]
-                 #:when (and (regexp-match? #rx"\\.html$" (path->string p))
-                             (not (set-member? generated-files (simplify-path p)))
-                             (not (under-static? p))))
+                 #:when (file-exists? p)
+                 #:do [(define rel (relative-path-string output-dir p))]
+                 #:unless (or (set-member? generated-files (simplify-path p))
+                              (set-member? static-outputs rel))
+                 #:when (or (regexp-match? #rx"\\.html$" rel)
+                            (file-exists? (build-path static-dir (strip-fingerprint rel)))))
         (delete-file p)
-        (define rel (find-relative-path output-dir p))
-        (log-camp-debug "deleted orphaned page: ~a" rel)
-        (path->string rel)))
+        (log-camp-debug "deleted orphaned file: ~a" rel)
+        rel))
     (unless (null? deleted-rel-paths)
-      (cleanup-empty-directories output-dir deleted-rel-paths))))
+      (cleanup-empty-directories output-dir deleted-rel-paths))
+    fingerprints))
 
 ;; ---------------------------------------------------------------------------
 ;; Paginated Page Building
@@ -539,11 +552,7 @@
            (output-path->url (page-output-path p))
            coll-name
            (build-page-taxonomies doc taxonomy-index coll-name)
-           (source-path->string root (page-source-path p))))
-
-(define (source-path->string root path)
-  (string-join (map path-element->string (explode-path (find-relative-path root path)))
-               "/"))
+           (relative-path-string root (page-source-path p))))
 
 (define (build-page-taxonomies doc taxonomy-index coll-name)
   (define coll-taxes (hash-ref taxonomy-index coll-name #f))

@@ -49,10 +49,16 @@ with the given slug exists.
 (collect/call-with-page my-site "my-post" my-render-function)
 }|}
 
-@defproc[(build! [site site?] [info site-info?]) void?]{
+@defproc[(build! [site site?] [info site-info?]) (hash/c string? string?)]{
 Performs the build pass. For each page, calls its collection's render function with the document
 and context. Render functions call @racket[camp-doc->html-xexpr] to render the body (which
-resolves cross-references). Writes the returned x-expression to the output folder as HTML.}
+resolves cross-references). Writes the returned x-expression to the output folder as HTML, then
+copies the static files.
+
+Returns a table of the static files that were fingerprinted by @racket[static-url] during the
+build. Keys and values are paths relative to the static and output folders respectively, with
+@racket["/"] as the separator: for example, @racket["css/style.css"] maps to
+@racket["css/style-a4a3b627.css"].}
 
 @defstruct[site-info ([pages (listof page?)]
                       [term-index hash?]

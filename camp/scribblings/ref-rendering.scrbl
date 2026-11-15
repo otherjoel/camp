@@ -203,6 +203,48 @@ This function is useful for building custom page sets or for book parts that fil
 Taxonomy values in page metadata can be comma-separated strings or lists; both formats are
 normalized before matching.}
 
+@section[#:tag "ref-static-urls"]{Static File URLs}
+
+@defproc[(static-url [path string?]) string?]{
+Returns the URL of a file in the site's static folder, with a fingerprint of the file's contents
+added to the filename. The @racket[_path] is relative to the static folder; a leading @litchar{/}
+is optional. It must otherwise name the file exactly as the static folder does: the same letter
+case, @litchar{/} between elements, and no @litchar{.} or @litchar{..} elements.
+
+@codeblock|{
+(static-url "/css/style.css") ; => "/css/style-a4a3b627.css"
+}|
+
+The fingerprint is the first eight hexadecimal digits of the SHA-1 hash of the file, inserted before
+the last extension. Because the URL changes whenever the contents do, browsers and CDNs can cache
+the file indefinitely and still fetch a new copy as soon as it changes.
+
+Use it in a render function wherever the URL of a static file is called for:
+
+@codeblock|{
+(define (render-page doc ctx)
+  `(html
+    (head (link ((rel "stylesheet") (href ,(static-url "/style.css")))))
+    (body ,@(camp-doc->html-xexpr doc))))
+}|
+
+Any file in the static folder can be given to @racket[static-url], not only stylesheets. A file
+named in at least one call during a build is written to the output folder under its fingerprinted
+name @emph{only}; the copy under the original name, and any copy with an older fingerprint, is
+removed. Static files that are never given to @racket[static-url] are copied under their own names
+as usual. Each file is hashed once per build, however many pages refer to it.
+
+Only the bytes of the file itself count. A stylesheet's fingerprint does not change when a file it
+refers to with @tt|{@import}| or @tt{url()} changes, and such references are not rewritten: they
+must name files that are not themselves fingerprinted.
+
+Raises an error if the static folder has no file at @racket[_path], or if called outside a build
+context (see @racket[current-output-dir]).
+
+To recognize copies with an older fingerprint, the build treats any file in the output folder named
+like @filepath{@italic{name}-@italic{8 hex digits}.@italic{ext}} as belonging to the static file
+@filepath{@italic{name}.@italic{ext}}, when the static folder has one at the same relative path.}
+
 @section[#:tag "ref-output-files"]{Additional Output Files}
 
 @defparam[current-output-dir dir (or/c path? #f)]{
@@ -210,9 +252,10 @@ A parameter containing the complete path of the site's output folder. Set by @ra
 @racket[collect/call-with-page] for the duration of the render; @racket[#f] otherwise.
 
 Render functions can use this to write files that accompany a page, such as generated images.
-A build leaves such files in place, with two exceptions: @filepath{.html} files that the build did
-not itself produce are deleted at the end of each build, and a clean build empties the whole output
-folder first. Files that are expensive to produce are best kept in a cache folder elsewhere and
+A build leaves such files in place, with three exceptions: @filepath{.html} files that the build
+did not itself produce are deleted at the end of each build, as are files that look like an outdated
+copy of a static file (see @racket[static-url]), and a clean build empties the whole output folder
+first. Files that are expensive to produce are best kept in a cache folder elsewhere and
 copied into place when missing:
 
 @codeblock|{

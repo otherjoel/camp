@@ -8,6 +8,7 @@
          "private/dates.rkt"
          "private/main.rkt"
          "private/path-map.rkt"
+         "private/static.rkt"
          "private/typst-render.rkt"
          "private/html-render.rkt"
          "private/book-build.rkt")
@@ -75,6 +76,7 @@
                 paginated-content?)]
  [page-link-doc (-> page-link? document?)]
  [pagination-nav (->* (pagination?) (#:always-show? boolean?) any/c)]
+ [static-url (-> string? string?)]
  ;; Book building
  [build-book! (-> book? (or/c path? #f))]
  [gather-book-parts (-> book? site? site-info? list?)]

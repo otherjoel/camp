@@ -3,7 +3,7 @@
 ;; Camp App - Main application window and logic
 
 (require camp/build
-         (only-in camp/private/build sync-static-files output-path->url)
+         (only-in camp/private/build sync-static-files static-change-needs-build? output-path->url)
          (only-in camp/private/xref normalize-slug)
          (only-in camp/private/watch start-watcher! get-watch-paths path-change-type)
          (only-in camp/private/output format-duration with-timing)
@@ -136,6 +136,9 @@
 ;; button may otherwise interleave doc loads and output writes.
 (define build-sema (make-semaphore 1))
 
+;; static files fingerprinted by the last build; #f until this process has built
+(define fingerprints #f)
+
 (define (build-site!)
   (define site (obs-peek @site))
   (when site
@@ -147,8 +150,8 @@
                         (λ (e)
                           (log-msg "Build error:\n~a" (exn->string e)))])
          (define start-time (current-inexact-milliseconds))
-         (define info (collect site))
-         (build! site info)
+         (set! fingerprints #f)
+         (set! fingerprints (build! site (collect site)))
          (define elapsed (- (current-inexact-milliseconds) start-time))
          (log-msg "Build complete (~ams)" (inexact->exact (round elapsed))))))))
 
@@ -508,9 +511,14 @@
                    ok?]
                   [(static)
                    (define static-dir (build-path (site-root site) (site-static-folder site)))
-                   (with-handlers ([exn:fail? (λ (e) (log-msg "Static sync error:\n~a" (exn->string e)) #f)])
-                     (sync-static-files static-dir output manifest-path)
-                     #t)]
+                   (cond
+                     [(static-change-needs-build? fingerprints static-dir changed-path)
+                      (build-site!)
+                      #t]
+                     [else
+                      (with-handlers ([exn:fail? (λ (e) (log-msg "Static sync error:\n~a" (exn->string e)) #f)])
+                        (sync-static-files static-dir output manifest-path fingerprints)
+                        #t)])]
                   [(rkt)
                    (rerequire-render-modules! site)
                    (build-site!)

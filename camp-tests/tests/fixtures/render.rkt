@@ -9,7 +9,12 @@
 (provide feed-content
          render-page
          render-post
-         render-with-asset)
+         render-with-asset
+         render-with-stylesheet)
+
+(define (render-with-stylesheet doc context)
+  `(html (head (link ((rel "stylesheet") (href ,(static-url "/style.css")))))
+         (body ,@(camp-doc->html-xexpr doc))))
 
 (define (feed-content doc context)
   `(p "Feed content for " ,(context-url context)))

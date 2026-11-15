@@ -125,13 +125,9 @@ that every cross-reference can be resolved.
 
 @subsection{The build pass}
 
-The build pass begins by copying static assets---stylesheets, images, scripts---from the site's
-@tt{static} folder into the output directory, preserving file timestamps so that unchanged assets
-don't trigger unnecessary cache invalidation.
-
-Next, Camp pre-computes a @tech{render context} for each page. The context is a lightweight table
-containing the page's @tech{slug}, its canonical URL, the name of its collection, and its taxonomy
-values. Your render function receives this context alongside the document itself.
+The build pass begins by pre-computing a @tech{render context} for each page. The context is a
+lightweight table containing the page's @tech{slug}, its canonical URL, the name of its collection,
+and its taxonomy values. Your render function receives this context alongside the document itself.
 
 For each page, Camp resolves the render function specified by the collection's @tt{render-with}
 field (or the site-level @tt{default-render}). This is a Racket function that Camp loads with
@@ -154,9 +150,17 @@ rendered. Each feed re-renders the relevant pages through the feed's own render 
 the HTML content of feed entries. Camp uses the Splitflap library to produce spec-compliant Atom or
 RSS XML, which is written alongside your HTML output.
 
-Finally, Camp scans the output directory for HTML files that were not generated during this build.
-These orphans---left behind when you rename or delete a source file---are removed automatically,
-along with any directories left empty by the removal.
+Camp then copies static assets---stylesheets, images, scripts---from the site's @tt{static} folder
+into the output directory, preserving file timestamps so that unchanged assets don't trigger
+unnecessary cache invalidation. This happens after rendering because a render function can ask for
+a cache-busting URL for any static file with @racket[static-url]; those files are copied under a
+name that includes a fingerprint of their contents. A static file with the same output path as a
+page replaces that page, and Camp logs a warning.
+
+Finally, Camp scans the output directory for HTML files that were not generated during this build,
+and for copies of static files under a name that this build did not use. These orphans---left
+behind when you rename or delete a source file, or when the contents of a fingerprinted file
+change---are removed automatically, along with any directories left empty by the removal.
 
 The entire process is typically fast. Camp reports timing for each phase so you can see where time
 is spent. For iterative work during development, @tt{raco camp serve} watches for file changes and

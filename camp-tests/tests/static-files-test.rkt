@@ -27,7 +27,7 @@
 (define test-output-dir (make-test-output-dir))
 
 ;; Copy static files to temp directory
-(copy-static-files fixture-static-dir test-output-dir)
+(void (copy-static-files fixture-static-dir test-output-dir))
 
 ;; Check that root-level file was copied
 (check-true (file-exists? (build-path test-output-dir "style.css"))
@@ -61,7 +61,7 @@
   #:exists 'replace)
 
 ;; Copy should overwrite
-(copy-static-files fixture-static-dir test-output-dir-2)
+(void (copy-static-files fixture-static-dir test-output-dir-2))
 
 (check-equal? (file->string (build-path test-output-dir-2 "style.css"))
               (file->string (build-path fixture-static-dir "style.css"))

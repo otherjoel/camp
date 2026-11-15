@@ -9,7 +9,7 @@
 (provide/contract
  [collect (-> site? site-info?)]
  [collect/call-with-page (-> site? string? (-> document? context? any) any)]
- [build! (-> site? site-info? void?)])
+ [build! (-> site? site-info? (hash/c string? string?))])
 
 (provide current-site-info
          (struct-out page)

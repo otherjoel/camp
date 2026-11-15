@@ -183,6 +183,10 @@ header { margin-bottom: 2rem; }
 footer { margin-top: 3rem; color: #666; }
 }|}
 
+Browsers hold on to stylesheets for a long time. When that becomes a nuisance, have your render
+function link to @racket[(static-url "/style.css")] instead of @racket["/style.css"]: the file is
+then published under a name that changes whenever its contents do.
+
 @section[#:tag "blog-building"]{Building Your Site}
 
 With all of this in place, you can now build your site:

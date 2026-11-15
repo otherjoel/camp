@@ -269,13 +269,16 @@
         (make-temporary-file "camp-static-~a")
         #f))
 
+  ;; static files fingerprinted by the last build; #f until this process has built
+  (define fingerprints #f)
+
   (define (do-rebuild!)
+    (set! fingerprints #f)
     (with-handlers ([exn:fail?
                      (λ (e)
                        (log-camp-info (~a "  " (red "✗") " Build error:\n" (exn->string e)))
                        #f)])
-      (define info (collect current-site))
-      (build! current-site info)
+      (set! fingerprints (build! current-site (collect current-site)))
       #t))
 
   (define (do-static-sync!)
@@ -283,7 +286,7 @@
                      (λ (e)
                        (log-camp-info (~a "  " (red "✗") " Static sync error:\n" (exn->string e)))
                        #f)])
-      (sync-static-files (get-static-dir) (get-output-dir) manifest-path)
+      (sync-static-files (get-static-dir) (get-output-dir) manifest-path fingerprints)
       #t))
 
   (define (rerequire-render-modules!)
@@ -332,8 +335,13 @@
              (do-rebuild!))]
 
           [(static)
-           (log-camp-info (~a "  " (dim "Syncing static files...")))
-           (do-static-sync!)]
+           (cond
+             [(static-change-needs-build? fingerprints (get-static-dir) changed-path)
+              (log-camp-info (~a "  " (dim "Rebuilding...")))
+              (do-rebuild!)]
+             [else
+              (log-camp-info (~a "  " (dim "Syncing static files...")))
+              (do-static-sync!)])]
 
           [(rkt)
            (log-camp-info (~a "  " (dim "Reloading modules...")))
