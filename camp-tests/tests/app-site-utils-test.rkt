@@ -30,6 +30,42 @@
 (check-equal? (vector-ref (entry-for fixture-entries "first-post.md.rkt") status-col) "")
 
 ;; ---------------------------------------------------------------------------
+;; Title search
+
+(define (titles-matching query)
+  (sort (for/list ([e (in-vector (pages-matching-title fixture-entries query))])
+          (vector-ref e title-col))
+        string<?))
+
+(test-case "an empty search matches every page"
+  (check-equal? (titles-matching "") '("Draft Post" "First Post" "Second Post" "Third Post")))
+
+(test-case "a search matches anywhere in the title, ignoring case"
+  (check-equal? (titles-matching "POST") '("Draft Post" "First Post" "Second Post" "Third Post"))
+  (check-equal? (titles-matching "ir") '("First Post" "Third Post"))
+  (check-equal? (titles-matching "d p") '("Second Post" "Third Post"))
+  (check-equal? (titles-matching "zebra") '()))
+
+(test-case "a search matches only titles"
+  (check-equal? (titles-matching "2024") '())
+  (check-equal? (titles-matching "custom-slug") '()))
+
+;; ---------------------------------------------------------------------------
+;; URL of a source
+
+(define fixture-root (site-root fixture-site))
+
+(test-case "a source's URL is the one its page listing shows"
+  (check-equal? (source-url fixture-site (build-path fixture-root "blog" "third-post.md.rkt"))
+                "/blog/2024/03/custom-slug/")
+  (check-equal? (source-url fixture-site (build-path fixture-root "blog" "." "first-post.md.rkt"))
+                "/blog/2024/01/first-post/"))
+
+(test-case "a file that is not a source of the site has no URL"
+  (check-false (source-url fixture-site (build-path fixture-root "site.rkt")))
+  (check-false (source-url fixture-site (build-path fixture-root "blog" "no-such.md.rkt"))))
+
+;; ---------------------------------------------------------------------------
 ;; Entries come from the text of the sources, which are never compiled
 
 (define temp-root (make-temporary-directory "camp-site-utils-test-~a"))

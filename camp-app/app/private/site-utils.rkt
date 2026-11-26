@@ -8,12 +8,16 @@
          (only-in camp/private/dates current-site-timezone)
          racket/list
          racket/path
+         racket/string
+         racket/vector
          (only-in camp/private/collections is-source? path->slug source-metas))
 
 (provide (all-from-out camp) ; includes resolve-site-spec
          source-pattern->directory
          get-source-folders
          get-pages-in-folder
+         pages-matching-title
+         source-url
          folder->collection)
 
 ;; ============================================================================
@@ -57,6 +61,21 @@
             (get-pages-for-directory folder source-ext coll failed)
             '()))))
   (list->vector (flatten pages)))
+
+;; Case-insensitive substring match on the title column
+(define (pages-matching-title pages query)
+  (define q (string-foldcase query))
+  (vector-filter (λ (e) (string-contains? (string-foldcase (format "~a" (vector-ref e 1))) q))
+                 pages))
+
+(define (source-url site p)
+  (define target (simple-form-path p))
+  (define dir (path-only target))
+  (for*/first ([folder (in-vector (get-source-folders site))]
+               #:when (equal? (path->directory-path (simple-form-path folder)) dir)
+               [e (in-vector (get-pages-in-folder site folder))]
+               #:when (equal? (simple-form-path (vector-ref e 4)) target))
+    (vector-ref e 3)))
 
 ;; Rows come from the text of each source (see source-metas), so that listing
 ;; compiles nothing and a source that does not compile keeps its row

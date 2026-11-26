@@ -258,16 +258,20 @@
   (define sort-key (car sorting))
   (vector-sort pages (λ (a b) ((cdr sorting) (vector-ref a sort-key) (vector-ref b sort-key)))))
 
+(define/obs @title-search "")
+
 (define @sources-in-folder
   (obs-combine
-   (λ (site folder sorting failed _counter)
+   (λ (site folder sorting failed search _counter)
      (if (and site folder)
-         (sort-pages (get-pages-in-folder site folder failed) sorting)
+         (sort-pages (pages-matching-title (get-pages-in-folder site folder failed) search)
+                     sorting)
          (vector)))
    @site
    @folder-selection
    @source-sorting
    @failed-source
+   @title-search
    @refresh-counter))
 
 (define/obs @stop-server-proc #f)
@@ -359,7 +363,7 @@
     [(use-internal-editor? (obs-peek @editor))
      (force editor-support)
      (set! editor-used? #t)
-     (open-editor! p #:on-save handle-editor-save!)]
+     (open-editor! p #:on-save handle-editor-save! #:on-preview preview-source!)]
     [else (edit-source/external p)]))
 
 (define (edit-source/external p)
@@ -421,9 +425,7 @@
     (new menu-item% [parent menu] [label "Edit"]
          [callback (λ (_item _evt) (edit-source p))])
     (new menu-item% [parent menu] [label "Preview"]
-         [callback (λ (_item _evt)
-                     (when (ensure-server-running!)
-                       (send-url (format "http://localhost:~a~a" localhost-port page-url))))])
+         [callback (λ (_item _evt) (preview-page! page-url))])
     (new separator-menu-item% [parent menu])
     (new menu-item% [parent menu] [label "Delete"]
          [callback (λ (_item _evt) (delete-source p))])
@@ -448,6 +450,24 @@
                                      (send event get-x)
                                      (send event get-y))]
           [else (super on-subwindow-event receiver event)])))))
+
+;; Esc empties the field
+(define :title-search-field
+  (input @title-search
+         (λ (_action s) (@title-search . := . s))
+         #:label "Search titles:"
+         #:enabled? @has-site?
+         #:min-size '(220 #f)
+         #:stretch '(#f #f)
+         #:mixin (λ (%)
+                   (class %
+                     (super-new)
+                     (define/override (on-subwindow-char rcv ev)
+                       (cond
+                         [(eq? (send ev get-key-code) 'escape)
+                          (@title-search . := . "")
+                          #t]
+                         [else (super on-subwindow-char rcv ev)]))))))
 
 (define :source-docs-table
   (table '("Date" "Title" "Status" "URL") @sources-in-folder
@@ -544,10 +564,26 @@
              (delete-file manifest-path))))
         #t])]))
 
+;; page-url is a site-absolute path such as "/blog/"
+(define (preview-page! page-url)
+  (when (ensure-server-running!)
+    (send-url (format "http://localhost:~a~a" localhost-port page-url))))
+
+;; The editor's Preview: a save it made skipped handle-editor-save!, so the
+;; build happens here and the browser opens on the result. (A running preview
+;; server's watcher still sees the save and builds once more.)
+(define (preview-source! p saved?)
+  (thread
+   (λ ()
+     (when saved?
+       (obs-update! @refresh-counter add1)
+       (build-site!))
+     (define site (obs-peek @site))
+     (preview-page! (or (and site (source-url site p)) "/")))))
+
 (define (on-start-preview-click)
   (match (obs-peek @stop-server-proc)
-    [#f (when (ensure-server-running!)
-          (send-url (format "http://localhost:~a" localhost-port)))]
+    [#f (preview-page! "/")]
     [_ (mindful-demure-server-stop)]))
 
 (define (on-publish-click)
@@ -645,6 +681,7 @@
 (define :toolbar
   (hpanel
    #:stretch '(#t #f)
+   #:alignment '(left center)
    (toolbar-button "New page" on-new-page-click #:icon bmp-new-page #:enabled? @has-site?)
    (button (if bmp-build (list bmp-build "Build site" 'top) "Build site")
            on-build-click
@@ -657,7 +694,9 @@
           on-publish-click
           #:enabled? (obs-map @site (λ (s) (and s (site-deploy-script s) #t)))
           #:min-size button-size
-          #:style '(multi-line))))
+          #:style '(multi-line))
+   (spacer)
+   :title-search-field))
 
 ;; ============================================================================
 ;; Components: Menu

@@ -18,6 +18,7 @@
 (use-color? #t)
 
 (provide badge
+         badge-button
          draw-badge
          dragdrop-mix
          remember-geometry-mix
@@ -39,7 +40,9 @@
 ;; A monospace label on a rounded tint, for status bars. A badge view's slot
 ;; is sized for the widest label it will show, so the layout never shifts
 ;; as the label changes or clears; a right-aligned badge may also stretch
-;; to take the remaining width.
+;; to take the remaining width. A badge button is a clickable badge whose
+;; tint deepens under the mouse; a native button would be too tall for a
+;; status bar.
 
 (define badge-pad 6)
 
@@ -49,7 +52,7 @@
   (values (inexact->exact (ceiling (+ w (* 2 badge-pad))))
           (inexact->exact (ceiling (+ h 4)))))
 
-(define (draw-badge dc label align)
+(define (draw-badge dc label align #:tint [tint 0.12])
   (unless (string=? label "")
     (define-values (cw ch) (send dc get-size))
     (define-values (tw th _d _e) (send dc get-text-extent label mono-font))
@@ -60,7 +63,7 @@
     (define fg (get-label-foreground-color))
     (send dc set-smoothing 'smoothed)
     (send dc set-pen fg 1 'transparent)
-    (send dc set-brush (make-color (send fg red) (send fg green) (send fg blue) 0.12) 'solid)
+    (send dc set-brush (make-color (send fg red) (send fg green) (send fg blue) tint) 'solid)
     (send dc draw-rounded-rectangle x y bw bh 4)
     (send dc set-font mono-font)
     (send dc set-text-foreground fg)
@@ -73,6 +76,33 @@
           #:min-size (list w h)
           #:stretch (list stretch? #f)
           (λ (dc label) (draw-badge dc label align))))
+
+(define (badge-button label action)
+  (define-values (w h) (badge-size label))
+  (define/obs @state 'idle)
+  (canvas @state
+          #:style '(transparent)
+          #:min-size (list w h)
+          #:stretch '(#f #f)
+          (λ (dc state)
+            (draw-badge dc label 'left #:tint (case state [(idle) 0.12] [(hover) 0.2] [else 0.3])))
+          #:mixin
+          (λ (%)
+            (class %
+              (super-new)
+              (inherit get-client-size)
+              (define (inside? e)
+                (define-values (cw ch) (get-client-size))
+                (and (< -1 (send e get-x) cw) (< -1 (send e get-y) ch)))
+              (define/override (on-event e)
+                (case (send e get-event-type)
+                  [(enter) (@state . := . 'hover)]
+                  [(leave) (@state . := . 'idle)]
+                  [(left-down) (@state . := . 'pressed)]
+                  [(left-up)
+                   (define click? (and (eq? (obs-peek @state) 'pressed) (inside? e)))
+                   (@state . := . (if (inside? e) 'hover 'idle))
+                   (when click? (action))]))))))
 
 ;; ============================================================================
 ;; Logging helper

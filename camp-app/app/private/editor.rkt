@@ -45,12 +45,15 @@
           (λ (ed _evt) (send ed fill-paragraph!)))
     (send km add-function "camp:cycle-font"
           (λ (_ed _evt) (cycle-font-slot!)))
+    (send km add-function "camp:preview"
+          (λ (ed _evt) (send (send ed get-top-level-window) preview!)))
     (send km map-function "d:s" "camp:save")
     (send km map-function "c:s" "camp:save")
     (send km map-function "d:w" "camp:close-window")
     (send km map-function "d:f" "camp:find")
     (send km map-function "d:j" "camp:fill-paragraph")
     (send km map-function "d:s:f" "camp:cycle-font")
+    (send km map-function "d:r" "camp:preview")
     km))
 
 (define completion-idle-ms 2000)
@@ -471,7 +474,9 @@
 
 (define open-editors (make-hash))
 
-(define (open-editor! path #:on-save [on-save void])
+;; on-preview receives the file's path and whether Preview just saved it;
+;; that save does not also call on-save
+(define (open-editor! path #:on-save [on-save void] #:on-preview [on-preview void])
   (define key (simple-form-path path))
   (cond
     [(hash-ref open-editors key #f)
@@ -479,7 +484,7 @@
           (define frame (renderer-root r))
           (send frame show #t)
           (send frame focus))]
-    [else (open-new-editor! key on-save)]))
+    [else (open-new-editor! key on-save on-preview)]))
 
 (define (confirm-close! ed frame)
   (or (not (send ed is-modified?))
@@ -511,7 +516,9 @@
        (find-editor-canvas c))]
     [else #f]))
 
-(define (open-new-editor! key on-save)
+(define previewing? (make-parameter #f))
+
+(define (open-new-editor! key on-save on-preview)
   (define/obs @dirty? #f)
   (define/obs @status "")
   (define/obs @saved "")
@@ -526,7 +533,7 @@
                        (@saved . := . (saved-message (send ed get-text)
                                                      (file-size fn)
                                                      (~t (now) "HH:mm MMM d")))
-                       (on-save fn))]))
+                       (unless (previewing?) (on-save fn)))]))
   (send ed load-file key 'text)
   (send ed refresh-completions)
   (send ed refresh-lang-info!)
@@ -605,6 +612,13 @@
              (cond [(and f (send f is-shown?)) (send f focus)]
                    [(positive? turns) (retry (sub1 turns))]))
            #f)))
+      (define/public (preview!)
+        (define saved?
+          (and (send ed is-modified?)
+               (parameterize ([previewing? #t])
+                 (send ed save-file #f 'text))
+               (not (send ed is-modified?))))
+        (on-preview key saved?))
       (define/public (close-editor-window!)
         (and (send this can-close?)
              (begin (send this on-close)
@@ -642,6 +656,8 @@
      (menu "File"
            (menu-item "Save" (λ () (send ed save-file #f 'text))
                       #:shortcut '(cmd #\S))
+           (menu-item "Preview" (λ () (send (renderer-root r) preview!))
+                      #:shortcut '(cmd #\R))
            (menu-item-separator)
            (menu-item "Close" (λ () (send (renderer-root r) close-editor-window!))
                       #:shortcut '(cmd #\W)))
@@ -706,7 +722,8 @@
                                                    #t]
                                                   [else (super on-subwindow-char rcv ev)])))))
                            (text @saved))
-                  (badge @status "VISUAL-LINE" #:align 'right #:stretch? #t)))))
+                  (badge @status "VISUAL-LINE" #:align 'right #:stretch? #t)
+                  (badge-button "Preview" (λ () (send (renderer-root r) preview!)))))))
   (set-field! parent-frame ed (renderer-root r))
   (canvas-bg-sync (obs-peek @canvas-bg))
   (obs-observe! @vim-mode vim-sync)

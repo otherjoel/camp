@@ -46,6 +46,10 @@ The @onscreen{Status} column shows @onscreen{Error} for the page at which the la
 (the log has the error), and @onscreen{Draft} for any other page whose @racket['draft?] meta is
 present and not @racket[#f]. Click the column header to sort the drafts together.
 
+To find a page, type in the @onscreen{Search titles} field at the right end of the toolbar. The list
+narrows as you type to the pages whose titles contain the search text anywhere, ignoring case. The
+search stays in effect when you select another folder; press @kbd{esc} in the field to clear it.
+
 The toolbar buttons are pretty straightforward:
 
 @itemlist[
@@ -86,6 +90,11 @@ file. The editor provides:
  file's @hash-lang[] line. Punct pages are highlighted as Markdown: headings, emphasis, code spans
  and fenced blocks, links, list and quote markers, and the metadata block each get their own color,
  while ordinary prose stays in the plain text color.}
+
+ @item{Previewing (@kbd{⌘}@kbd{R}, @onscreen{File ▸ Preview}, or the @onscreen{Preview} button at
+ the right end of the status bar) opens the page in your browser, just like @onscreen{Preview} in
+ the main window's context menu, starting the project server first if it is not already running.
+ If the file has unsaved changes, it is saved and the site rebuilt before the browser opens.}
 
  @item{Saving (@kbd{⌘}@kbd{S}) immediately rebuilds the site — or, while the preview server is
  running, lets its file watcher do so. The right end of the status bar reads @onscreen{Modified}
