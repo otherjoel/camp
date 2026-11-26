@@ -5,7 +5,7 @@
                "gregor-lib"
                "hash-view-lib"
                "html-printer-lib"
-               "punct-lib"
+               ["punct-lib" #:version "1.6"]
                ["splitflap-lib" #:version "1.4.1"]
                "toml-config-lib"
                "tzinfo"

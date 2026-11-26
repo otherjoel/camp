@@ -17,6 +17,7 @@
          find-sources
          in-sources
          load-doc
+         source-metas
          path->slug
          parse-sort-value
          sort-pages
@@ -76,6 +77,31 @@
   (dynamic-rerequire p 'doc))
 
 ;; ---------------------------------------------------------------------------
+;; Static Metas
+;;
+;; The metas that a source states as literals in its text: the metas block of
+;; a Punct source, the keywords of a camp/page source. The source is not
+;; compiled, so it need not be valid, and metas that code sets are not seen.
+
+(define (source-metas p)
+  (or (read-source-metas p)
+      (call-with-input-file p
+        (λ (in)
+          (match (read-line in 'any)
+            [(pregexp #px"^#lang camp/page(?!\\S)") (read-page-keywords in)]
+            [_ (hasheq)])))))
+
+(define (read-page-keywords in)
+  (let loop ([metas (hasheq)] [prev #f])
+    (match (with-handlers ([exn:fail:read? (λ (_) eof)]) (read in))
+      [(? eof-object?) metas]
+      [(or (list 'quote datum) (and datum (or (? string?) (? number?) (? boolean?))))
+       #:when (keyword? prev)
+       ;; hash-update with values keeps the first of two equal keywords, as the module does
+       (loop (hash-update metas (string->symbol (keyword->string prev)) values datum) #f)]
+      [v (loop metas v)])))
+
+;; ---------------------------------------------------------------------------
 ;; Source Iteration
 
 (define (in-sources root source-extension)
@@ -85,7 +111,7 @@
      (values
       (lambda (idx)
         (define p (list-ref paths idx))
-        (define doc (load-doc p))
+        (define doc (with-page-failures p (load-doc p)))
         (define slug (or (meta-ref doc 'slug)
                          (path->slug p source-extension)))
         (values p slug doc))

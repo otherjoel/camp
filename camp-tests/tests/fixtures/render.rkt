@@ -7,6 +7,7 @@
          racket/format)
 
 (provide feed-content
+         render-or-fail
          render-page
          render-post
          render-with-asset
@@ -24,6 +25,11 @@
 
 (define (render-post doc context)
   `(html (body ,@(camp-doc->html-xexpr doc))))
+
+(define (render-or-fail doc context)
+  (when (hash-ref (document-metas doc) 'fail? #f)
+    (error 'render-or-fail "the page asked to fail"))
+  (render-page doc context))
 
 (define (render-with-asset doc context)
   (define asset

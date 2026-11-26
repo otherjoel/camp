@@ -139,6 +139,14 @@
 ;; static files fingerprinted by the last build; #f until this process has built
 (define fingerprints #f)
 
+;; The source at which the last build stopped, or #f. The page list repopulates
+;; (and loses its highlight) on every update, so only changes are stored.
+(define/obs @failed-source #f)
+
+(define (set-failed-source! source)
+  (unless (equal? source (obs-peek @failed-source))
+    (@failed-source . := . source)))
+
 (define (build-site!)
   (define site (obs-peek @site))
   (when site
@@ -148,10 +156,13 @@
        (log-msg "Building site...")
        (with-handlers ([exn:fail?
                         (λ (e)
+                          (set-failed-source! (and (exn:fail:camp:page? e)
+                                                   (exn:fail:camp:page-source e)))
                           (log-msg "Build error:\n~a" (exn->string e)))])
          (define start-time (current-inexact-milliseconds))
          (set! fingerprints #f)
          (set! fingerprints (build! site (collect site)))
+         (set-failed-source! #f)
          (define elapsed (- (current-inexact-milliseconds) start-time))
          (log-msg "Build complete (~ams)" (inexact->exact (round elapsed))))))))
 
@@ -249,13 +260,14 @@
 
 (define @sources-in-folder
   (obs-combine
-   (λ (site folder sorting _counter)
+   (λ (site folder sorting failed _counter)
      (if (and site folder)
-         (sort-pages (get-pages-in-folder site folder) sorting)
+         (sort-pages (get-pages-in-folder site folder failed) sorting)
          (vector)))
    @site
    @folder-selection
    @source-sorting
+   @failed-source
    @refresh-counter))
 
 (define/obs @stop-server-proc #f)
@@ -601,9 +613,11 @@
     (thread-wait err-thread)
     (subprocess-wait sp)
     (define exit-code (subprocess-status sp))
-    (if (zero? exit-code)
-        (log-msg "Full rebuild complete")
-        (log-msg "Full rebuild failed (exit code ~a)" exit-code))))
+    (cond
+      [(zero? exit-code)
+       (set-failed-source! #f)
+       (log-msg "Full rebuild complete")]
+      [else (log-msg "Full rebuild failed (exit code ~a)" exit-code)])))
 
 (define (on-build-click)
   (if (unbox cmd-held?)

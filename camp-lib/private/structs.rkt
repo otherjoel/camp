@@ -4,6 +4,7 @@
          gregor
          hash-view
          racket/match
+         racket/path
          "dates.rkt")
 
 (provide
@@ -19,6 +20,8 @@
  page-link-date
  page-link-updated
  (struct-out site-info)
+ (struct-out exn:fail:camp:page)
+ with-page-failures
  (hash-view-out context)
  ;; Pagination
  (struct-out pagination)
@@ -105,6 +108,31 @@
                    page-links-by-collection  ; collection-name → (listof page-link?)
                    page-by-slug)             ; slug → page?
   #:transparent)
+
+;; ---------------------------------------------------------------------------
+;; Page failures
+
+(define (exn-srclocs e)
+  (if (exn:srclocs? e) ((exn:srclocs-accessor e) e) '()))
+
+(struct exn:fail:camp:page exn:fail (source cause)
+  #:property prop:exn:srclocs (λ (e) (exn-srclocs (exn:fail:camp:page-cause e))))
+
+;; A failure in body is the failure of the page at source, unless its source
+;; locations are all in other files (a module that the page requires, say)
+(define-syntax-rule (with-page-failures source body ...)
+  (call-with-page-failures source (λ () body ...)))
+
+(define (call-with-page-failures source thunk)
+  (define (elsewhere? e)
+    (define files (filter path? (map srcloc-source (exn-srclocs e))))
+    (and (pair? files)
+         (not (member (simple-form-path source) (map simple-form-path files)))))
+  (with-handlers ([(λ (e) (and (exn:fail? e) (not (elsewhere? e))))
+                   (λ (e)
+                     (raise (exn:fail:camp:page (exn-message e) (exn-continuation-marks e)
+                                                source e)))])
+    (thunk)))
 
 ;; ---------------------------------------------------------------------------
 ;; Pagination

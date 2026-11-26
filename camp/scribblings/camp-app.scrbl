@@ -6,6 +6,7 @@
           ;scribble/core
           ;scribble/html-properties
           (for-label camp
+                     punct/core
                      punct/doc
                      racket/base))
 
@@ -34,7 +35,15 @@ file to get a context menu with @onscreen{Edit}, @onscreen{Preview} and @onscree
 Previewing will start the project server (if it is not already started) and open your browser to the
 localhost URL for that page.
 
-The @onscreen{Status} column shows @onscreen{Draft} for any page whose @racket['draft?] meta is
+The list takes each page’s date, title and URL from the text of its source: the
+@seclink["metas block" #:doc '(lib "punct/punct.scrbl")]{metadata block} of a Punct source, or the
+keywords of a @racketmodname[camp/page] source that have literal values. No source is compiled for
+the list, so it appears at once, and a page that does not compile stays in it. The list does not
+show a meta that code sets (with @racket[set-meta], for example), and a page with no title in its
+text is listed by its file name.
+
+The @onscreen{Status} column shows @onscreen{Error} for the page at which the last build stopped
+(the log has the error), and @onscreen{Draft} for any other page whose @racket['draft?] meta is
 present and not @racket[#f]. Click the column header to sort the drafts together.
 
 The toolbar buttons are pretty straightforward:

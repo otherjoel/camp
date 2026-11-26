@@ -68,6 +68,17 @@ build. Keys and values are paths relative to the static and output folders respe
 table of fingerprinted files instead of @|void-const|. A static file now replaces a page that has
 the same output path; before, the page replaced the static file.}]}
 
+@defstruct*[(exn:fail:camp:page exn:fail) ([source path?] [cause exn:fail?])]{
+Raised by @racket[collect] when a page’s source fails to load, and by @racket[build!] when a page
+fails to render. The @racket[_source] is the source file of the page, and the @racket[_cause] is the
+exception that the load or the render raised. The message and the source locations of the two
+exceptions are the same.
+
+A failure is not the page’s own when its source locations are all in other files, as with a syntax
+error in a module that the page requires. Such an exception is raised as it is.
+
+@history[#:added "1.2"]}
+
 @defstruct[site-info ([pages (listof page?)]
                       [term-index hash?]
                       [page-index hash?]

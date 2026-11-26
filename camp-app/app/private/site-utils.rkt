@@ -3,17 +3,12 @@
 ;; Pure utility functions for site operations
 
 (require camp
+         camp/log
          (only-in camp/private/build doc-output-path output-path->url)
-         punct/doc
-         (only-in punct/fetch meta-ref)
          (only-in camp/private/dates current-site-timezone)
-         racket/exn
          racket/list
          racket/path
-         racket/string
-         racket/vector
-         camp/app/private/gui
-         (only-in camp/private/collections is-source? path->slug load-doc))
+         (only-in camp/private/collections is-source? path->slug source-metas))
 
 (provide (all-from-out camp) ; includes resolve-site-spec
          source-pattern->directory
@@ -49,7 +44,8 @@
                              (simplify-path folder)))
     coll))
 
-(define (get-pages-in-folder site folder)
+;; failed is the source at which the last build stopped, or #f
+(define (get-pages-in-folder site folder [failed #f])
   (define root (site-root site))
   (define source-ext (site-sources site))
   (define pages
@@ -58,31 +54,35 @@
         (define source-dir
           (build-path root (source-pattern->directory (collection-source coll))))
         (if (equal? (simplify-path source-dir) (simplify-path folder))
-            (get-pages-for-directory folder source-ext coll)
+            (get-pages-for-directory folder source-ext coll failed)
             '()))))
   (list->vector (flatten pages)))
 
-(define (get-pages-for-directory folder source-ext coll)
+;; Rows come from the text of each source (see source-metas), so that listing
+;; compiles nothing and a source that does not compile keeps its row
+(define (get-pages-for-directory folder source-ext coll failed)
   (define output-pattern (collection-output-paths coll))
   (for/list ([p (in-list (directory-list folder #:build? #t))]
              #:when (and (file-exists? p)
                          (is-source? p source-ext)))
-    (define doc (get-doc/safe p))
-    (define slug (or (meta-ref doc 'slug) (path->slug p source-ext)))
+    (define metas (source-metas/safe p))
+    (define (meta k) (hash-ref metas k #f))
+    (define slug (or (meta 'slug) (path->slug p source-ext)))
     (define url
       (with-handlers ([exn:fail? (λ (_) (path->string (file-name-from-path p)))])
-        (output-path->url (doc-output-path doc slug output-pattern))))
-    (vector (or (meta-ref doc 'date) "")
-            (or (meta-ref doc 'title) "Untitled")
-            (if (meta-ref doc 'draft?) "Draft" "")
+        (output-path->url (doc-output-path (document metas '() '()) slug output-pattern))))
+    (vector (or (meta 'date) "")
+            (or (meta 'title) slug)
+            (cond [(equal? p failed) "Error"]
+                  [(meta 'draft?) "Draft"]
+                  [else ""])
             url
             p)))
 
-(define (get-doc/safe src-file)
+(define (source-metas/safe p)
   (with-handlers ([exn:fail?
                    (λ (e)
-                     (log-msg "Warning: failed to load ~a: ~a"
-                              (file-name-from-path src-file)
-                              (exn-message e))
-                     (document (hasheq 'here-path src-file 'title "Error") '() '()))])
-    (load-doc src-file)))
+                     (log-camp-warning "could not read ~a: ~a"
+                                       (file-name-from-path p) (exn-message e))
+                     (hasheq))])
+    (source-metas p)))

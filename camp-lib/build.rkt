@@ -13,4 +13,5 @@
 
 (provide current-site-info
          (struct-out page)
-         (struct-out site-info))
+         (struct-out site-info)
+         (struct-out exn:fail:camp:page))

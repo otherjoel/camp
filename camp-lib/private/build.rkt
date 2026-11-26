@@ -359,31 +359,32 @@
       (define ctx (hash-ref contexts-by-slug (page-slug p)))
       (define doc (page-doc p))
 
-      ;; Check for paginated camp/page
-      (define body-thunk (meta-ref doc 'camp-page-body-thunk))
-      (define pagination-result
-        (and body-thunk
-             (let ([result (body-thunk)])
-               (and (paginated-content? result) result))))
+      (with-page-failures (page-source-path p)
+        ;; Check for paginated camp/page
+        (define body-thunk (meta-ref doc 'camp-page-body-thunk))
+        (define pagination-result
+          (and body-thunk
+               (let ([result (body-thunk)])
+                 (and (paginated-content? result) result))))
 
-      (cond
-        [pagination-result
-         ;; Build paginated pages
-         (set! page-count
-               (+ page-count
-                  (build-paginated-page! p ctx pagination-result render-fn output-dir info
-                                         generated-files)))]
-        [else
-         ;; Normal page rendering
-         (define html-xexpr (render-fn doc ctx))
-         (define output-path (build-path output-dir (page-output-path p)))
-         (make-parent-directory* output-path)
-         (define html-string (xexpr->html5 html-xexpr))
-         (call-with-output-file output-path
-           (λ (out) (display html-string out))
-           #:exists 'replace)
-         (set-add! generated-files (simplify-path output-path))
-         (set! page-count (add1 page-count))]))
+        (cond
+          [pagination-result
+           ;; Build paginated pages
+           (set! page-count
+                 (+ page-count
+                    (build-paginated-page! p ctx pagination-result render-fn output-dir info
+                                           generated-files)))]
+          [else
+           ;; Normal page rendering
+           (define html-xexpr (render-fn doc ctx))
+           (define output-path (build-path output-dir (page-output-path p)))
+           (make-parent-directory* output-path)
+           (define html-string (xexpr->html5 html-xexpr))
+           (call-with-output-file output-path
+             (λ (out) (display html-string out))
+             #:exists 'replace)
+           (set-add! generated-files (simplify-path output-path))
+           (set! page-count (add1 page-count))])))
 
     (log-camp-debug "built ~a pages" page-count)
 
