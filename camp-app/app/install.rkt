@@ -1,10 +1,13 @@
 #lang racket/base
 
 (require racket/file
+         racket/lazy-require
          setup/dirs
          launcher/launcher)
 
 (provide installer launcher-flags)
+
+(lazy-require [camp/app/private/mac-icon (set-file-icon!)])
 
 (define app-name "Camp Computer")
 
@@ -36,4 +39,6 @@
      dest
      (cons `(exe-name . ,app-name)
            (build-aux-from-path (build-path own-dir "app")))
-     #:tether-mode #f)))
+     #:tether-mode #f)
+    (unless (set-file-icon! dest (build-path own-dir "app.icns"))
+      (eprintf "Could not set the icon of ~a\n" dest))))
