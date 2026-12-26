@@ -751,6 +751,7 @@
     (image bmp-app)
     (text "Camp Computer")
     (text (format "Version ~a" app-version))
+    (text (format "Compiled with Racket ~a" (version)))
     (spacer)
     (button about-url (λ () (send-url about-url))
             #:font link-font
